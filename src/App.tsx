@@ -4,7 +4,7 @@ import { demoTimeline, demoStartDate, demoEndDate } from './demoTimeline'
 import { CITY_RADIUS_KM, selectPlaceEntriesYear, selectPlacesYear, type PlaceEntry } from './places'
 import type { TimelineTrip } from './trips'
 import { demoHomeLocationStorageKey, getStoredHomeLocations, homeLocationStorageKey, type DatedHomeLocation, getStoredHomeRadius, homeRadiusForUnits, homeRadiusStorageKey, normalizeHomeRadius } from './tripSettings'
-import { getStoredLanguage, languageStorageKey, locales, pointLabel, translations, type Language } from './i18n'
+import { getStoredLanguage, languageStorageKey, locales, translations, type Language } from './i18n'
 import { buildRouteSegments } from './routes'
 import { prepareTimeline, selectTimelineRange, groupTimelineSelection, adjacentRecordedDay, type TimelineDataset } from './timelineIndex'
 import { useTimelineImport } from './useTimelineImport'
@@ -17,10 +17,11 @@ import TimelineMap from './TimelineMap'
 import { buildCityHeatCells } from './cityHeatmap'
 import { getMapColors, getStoredMapView, mapViewStorageKey, type MapView } from './mapAppearance'
 import PointList from './PointList'
+import SelectedPointCard from './SelectedPointCard'
 import Icon from './Icon'
 import SettingsMenu from './SettingsMenu'
 import HomeLocationDialog from './HomeLocationDialog'
-import { distanceUnitsStorageKey, formatCalendarDate, formatPlaceDate, formatPointInterval, formatDistance, formatLargeDistance, getStoredDistanceUnits } from './formatting'
+import { distanceUnitsStorageKey, formatCalendarDate, formatPlaceDate, formatDistance, formatLargeDistance, getStoredDistanceUnits } from './formatting'
 import './App.css'
 
 type DateMode = 'day' | 'period'
@@ -593,15 +594,8 @@ function App() {
             </div>
           </div>}
 
-          {selectedPoint && (
-            <div className="selected-card">
-              <button type="button" aria-label={t.closeDetails} onClick={() => setSelectedPointId(null)}><Icon name="close" /></button>
-              <span className="selected-kicker">{t.selectedPoint}</span>
-              <strong>{pointLabel(selectedPoint, language)}</strong>
-              {suspectPointIds.has(selectedPoint.id) && <small className="suspect-point-label">{t.suspectPointLabel}</small>}
-              <span>{formatPointInterval(selectedPoint, locale, true)} · {selectedPoint.lat.toFixed(5)}, {selectedPoint.lng.toFixed(5)}</span>
-            </div>
-          )}
+          {selectedPoint && <SelectedPointCard key={selectedPoint.id} point={selectedPoint} language={language}
+            suspect={suspectPointIds.has(selectedPoint.id)} onClose={() => setSelectedPointId(null)} />}
         </section>
       </div>
     </main>

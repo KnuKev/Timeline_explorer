@@ -362,11 +362,8 @@
 .map-zoom-controls button:hover { color: var(--accent); background: var(--surface-muted); }
 .map-zoom-controls button:disabled { color: var(--text-tertiary); cursor: default; }
 .map-zoom-controls .ui-icon { width: 17px; height: 17px; }
-.selected-card { position: absolute; z-index: 220; bottom: 74px; left: calc(var(--sidebar-width) + 2 * var(--workspace-gap)); right: 78px; width: fit-content; max-width: calc(100% - var(--sidebar-width) - 2 * var(--workspace-gap) - 78px); margin-inline: auto; display: flex; flex-direction: column; gap: 6px; padding: 16px 38px 16px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--map-surface); box-shadow: var(--shadow); }
-.selected-card > button { position: absolute; top: 10px; right: 10px; display: grid; place-items: center; width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--surface-muted); color: var(--text-secondary); cursor: pointer; }
-.selected-card > button .ui-icon { width: 13px; height: 13px; }
-.selected-card strong { font-size: 14px; font-weight: 500; }
-.selected-card > span:last-child { color: var(--text-secondary); font-size: 11px; line-height: 1.6; font-variant-numeric: tabular-nums; }
+.selected-card { position: absolute; z-index: 220; bottom: 74px; left: calc(var(--sidebar-width) + 2 * var(--workspace-gap)); right: 78px; width: fit-content; max-width: calc(100% - var(--sidebar-width) - 2 * var(--workspace-gap) - 78px); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) 36px; align-items: center; gap: 0 10px; padding: 10px 12px 10px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--map-surface); box-shadow: var(--shadow); }
+.selected-point-date { color: var(--text-secondary); font-size: 11px; line-height: 1.6; font-variant-numeric: tabular-nums; }
 
 .places-page { height: 100%; padding: var(--report-toolbar-clearance) clamp(24px, 4.5vw, 72px) 42px; scroll-padding-top: var(--report-toolbar-clearance); overflow-y: auto; background: var(--background); }
 .places-page-heading { max-width: 1280px; margin: 0 auto 28px; }
@@ -550,7 +547,7 @@
   .summary-section .section-title-row { margin-bottom: 10px; }
   .point-list-disclosure, .point-list-pagination button, .merge-actions :is(button, a) { min-height: var(--touch-target); }
   .quality-notice { padding-inline-end: 58px; }
-  .quality-dismiss, .selected-card > button, .app-shell .merge-close {
+  .quality-dismiss, .app-shell .merge-close {
     width: var(--touch-target);
     height: var(--touch-target);
   }
@@ -580,7 +577,7 @@
   .globe-credit { right: auto; left: 8px; bottom: calc(var(--map-overlay-offset) + 1px); border-radius: 4px; }
   .globe-status { left: 16px; top: calc(var(--safe-top) + 12px); }
   .selected-card { inset: calc(var(--safe-top) + 10px) 12px auto; margin: 0; max-width: calc(100% - 24px); }
-  .selected-card { min-height: 64px; padding-inline-end: 62px; }
+  .selected-card { min-height: 64px; grid-template-columns: minmax(0, 1fr) 44px; }
   .report-heading {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto var(--report-control-height);
@@ -691,3 +688,12 @@
 @media (prefers-reduced-motion: reduce) {
   .places-search, .places-search input { transition: none; }
 }
+
+.selected-coordinates { min-width: 0; user-select: all; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.selected-card-action { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.selected-card-action:hover { background: var(--surface-muted); }
+.selected-card-action .ui-icon { width: 18px; height: 18px; }
+.selected-card > .suspect-point-label, .coordinate-copy-error { grid-column: 1 / -1; }
+.coordinate-copy-error { color: var(--text-secondary); font-size: 11px; }
+.coordinate-copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (max-width: 767px) { .selected-card { grid-template-columns: minmax(0, 1fr) 44px; } .selected-card-action { width: 44px; height: 44px; } }
