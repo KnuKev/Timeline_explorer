@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TimelineDataset } from './timelineIndex'
 import { selectTimelineRange } from './timelineIndex'
 import { attachedCamera, automaticFollowWindow, followCamera, playbackTiming, preparePlayback, samplePlayback } from './journeyPlayback'
@@ -7,13 +7,14 @@ import { locales, translations, type Language } from './i18n'
 import { formatDistance, formatPlaybackDate, type DistanceUnits } from './formatting'
 import { useSlidingIndicator } from './useSlidingIndicator'
 import { useMobileLayout } from './useMobileLayout'
-import TimelineMap from './TimelineMap'
 import Icon from './Icon'
 import VideoExportDialog from './VideoExportDialog'
 import type { VideoFormat } from './videoCamera'
 import './Animate.css'
 
 const ignoreSelection = () => {}
+// Leaflet needs a browser. Keep it out of tab-module imports used by Node tests.
+const TimelineMap = lazy(() => import('./TimelineMap'))
 const copy = {
   en: { title: 'Animate', draft: 'WORK IN PROGRESS', period: 'Period', length: 'Video length', format: 'Format', landscape: 'Landscape', portrait: 'Portrait', square: 'Square', appearance: 'On the video', heading: 'Title & date', distance: 'Distance', preview: 'Preview', export: 'Export video', note: 'Map style and zoom may differ slightly between preview and export.', camera: 'Camera', window: 'Camera window', auto: 'Auto', custom: 'Custom', hardAttach: 'Hard attach', dailyZoom: 'Daily distance', zoom: 'Zoom', fixed: 'Fixed', further: 'Further away', closer: 'Closer', before: 'Days passed', after: 'Days ahead', overview: 'Overview', follow: 'Follow', play: 'Play', pause: 'Pause', restart: 'Replay', seek: 'Playback position', noPoints: 'No recorded points in this period.', reset: 'Use selected period', seconds: 'seconds' },
   nb: { title: 'Animer', draft: 'WORK IN PROGRESS', period: 'Periode', length: 'Videolengde', format: 'Format', landscape: 'Liggende', portrait: 'Stående', square: 'Kvadratisk', appearance: 'På videoen', heading: 'Tittel og dato', distance: 'Distanse', preview: 'Forhåndsvisning', export: 'Eksporter video', note: 'Kartstil og zoomnivå kan avvike litt mellom forhåndsvisning og eksport.', camera: 'Kamera', window: 'Kameravindu', auto: 'Auto', custom: 'Egendefinert', hardAttach: 'Hard attach', dailyZoom: 'Dagsdistanse', zoom: 'Zoom', fixed: 'Fast', further: 'Lenger unna', closer: 'Nærmere', before: 'Foregående dager', after: 'Dager etter', overview: 'Oversikt', follow: 'Følg', play: 'Spill av', pause: 'Pause', restart: 'Spill igjen', seek: 'Avspillingsposisjon', noPoints: 'Ingen registrerte punkter i denne perioden.', reset: 'Bruk valgt periode', seconds: 'sekunder' },
@@ -155,7 +156,7 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
       <div className="animate-preview-panel">
         <div className="animate-preview-heading"><h2>{c.preview}</h2><span>{c[format as 'landscape' | 'portrait' | 'square']} · {duration} {c.seconds}</span></div>
         <div className="animate-stage"><div className="animate-video" data-format={format} data-map-view="map">
-          {points.length > 0 ? <TimelineMap embedded key={`${format}-${mobile}`} points={points} routeSegments={frame ? completed : route.segments} playback={playback} selectedPointId={null} language={language} isDark={isDark} onSelect={ignoreSelection} /> : <div className="animate-empty"><Icon name="route" />{c.noPoints}</div>}
+          {points.length > 0 ? <Suspense fallback={null}><TimelineMap embedded key={`${format}-${mobile}`} points={points} routeSegments={frame ? completed : route.segments} playback={playback} selectedPointId={null} language={language} isDark={isDark} onSelect={ignoreSelection} /></Suspense> : <div className="animate-empty"><Icon name="route" />{c.noPoints}</div>}
           {showHeading && <div className="animate-video-title">{tripTitle && <strong>{tripTitle}</strong>}<small title={periodLabel}>{progress > 0 && frame ? currentDate : periodLabel}</small></div>}
           {showDistance && points.length > 0 && <div className="animate-video-distance"><Icon name="route" /><strong>{distance}</strong></div>}
         </div></div>
