@@ -88,6 +88,21 @@ Visualize total recorded distance, monthly travel patterns, time-of-day activity
 </table>
 
 
+## Local video export
+
+Animate is marked WORK IN PROGRESS and exports silent 720p or 1080p video at 30 fps, rendered frame by frame with WebCodecs through Mediabunny. H.264/MP4 is preferred after a browser capability check; VP9/VP8 WebM is the fallback. The resolution is selected in the export dialog. 1080p renders a sharper map and overlays while preserving the 720p framing and relative text size. Map style and zoom can differ slightly from the interactive preview. The selected length includes the final two-second overview. Rendering stays on the device, can be cancelled, and the result is downloaded explicitly. There is no server upload. Keep the tab open; encoding time depends on the device. Long exports are held in memory (roughly 60 MB for two minutes at 720p / 4 Mbps or 135 MB at 1080p / 9 Mbps, plus rendering overhead).
+
+Exports use **OpenFreeMap Liberty** (or Dark for dark mode) through MapLibre by default, including roads, buildings and place labels. No registration or API key is needed. The style differs from the Leaflet preview, but uses detailed OpenStreetMap data. Each frame waits for the visible map and labels to finish loading; map failures stop the export instead of saving empty frames. MapLibre's actual centre and scale are used for the route overlay, including near the poles. Required OpenFreeMap, OpenMapTiles and OpenStreetMap credits remain visible. The video is encoded locally; the map provider sees requested areas but never receives the timeline file. An internet connection and WebGL are required. No tile archive or area prefetch is created. The public `tile.openstreetmap.org` raster server is not used for automated exports. See [OpenFreeMap](https://openfreemap.org/) and its [integration guide](https://openfreemap.org/quick_start/).
+
+To override the default background, configure a raster tile service whose licence permits video rendering, and which allows cross-origin image requests. Set these build-time variables in `.env.local`, then restart/rebuild:
+
+```dotenv
+VITE_VIDEO_TILE_URL=https://your-export-provider.example/{z}/{x}/{y}.png
+VITE_VIDEO_TILE_ATTRIBUTION="© Your provider · © OpenStreetMap contributors"
+```
+
+The URL must use XYZ Web Mercator tiles; zoom levels 0–16 are requested. Attribution is always included in the exported image, independently of the title and distance toggles. The configured provider is offered in the export dialog. Map images are fetched on demand with at most four concurrent requests, a bounded memory cache, cancellation and timeouts; a missing tile fails the export rather than producing a video with holes. The provider receives tile requests (and thus the viewed areas), but never the timeline file. Browser-visible keys in this URL are public and should be origin restricted by the provider. Do not put secret credentials here. See the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/) before choosing an endpoint.
+
 ## Credits
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Place names from [GeoNames](https://www.geonames.org/) (CC BY 4.0). Country outlines from Natural Earth via `world-atlas`. Low-zoom land cover from [Natural Earth I with Shaded Relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-natural-earth-1/). [Roboto font license](public/fonts/OFL.txt).

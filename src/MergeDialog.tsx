@@ -47,7 +47,7 @@ export default function MergeDialog({ language, onClose }: Props) {
       onCancel={event => { event.preventDefault(); closeDialog() }}>
       <div className="merge-dialog-heading">
         <h2 id={titleId}>{t.title}</h2>
-        <button type="button" className="merge-close" aria-label={t.close} onClick={closeDialog}><Icon name="close" /></button>
+        <button type="button" className="merge-close app-close-button" aria-label={t.close} onClick={closeDialog}><Icon name="close" /></button>
       </div>
       <p id={descriptionId} className="merge-description">{t.description}</p>
       <form onSubmit={event => {

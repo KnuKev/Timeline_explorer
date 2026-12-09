@@ -6,6 +6,7 @@ import type { CountryFeature } from './places'
 import { type Language, locales, pointLabel, translations } from './i18n'
 import { formatPointInterval } from './formatting'
 import type { TimelinePoint } from './timeline'
+import { attachedZoom, containFollowHead, planFollowView, type FollowView, type JourneyPlayback } from './journeyPlayback'
 import type { RouteSegment } from './routes'
 import { createPointSpatialIndex, createRouteGeometry, longitudeNear, projectLocation, shortestLongitudeRange, worldRectsForBounds } from './mapSpatial'
 import { MIN_MAP_ZOOM, POINTS_MIN_ZOOM, getMapColors } from './mapAppearance'
@@ -18,6 +19,8 @@ type Props = {
   boundary?: CountryFeature
   countryBoundary?: boolean
   active?: boolean
+  embedded?: boolean
+  playback?: JourneyPlayback
   points: TimelinePoint[]
   routeSegments: RouteSegment[]
   pointsOnly?: boolean
@@ -51,6 +54,34 @@ const VIEWPORT_CRS = {
 }
 const OSM_CREDIT = '<a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'
 
+function stopPlaybackCamera(map: L.Map) {
+  // React may remove MapContainer before child passive-effect cleanup runs.
+  if (map.getPane('mapPane')) map.stop()
+}
+
+class PreviewTileLayer extends L.TileLayer {
+  getEvents() {
+    const events = super.getEvents?.() ?? {}
+    // Retain loaded tiles through each fractional frame of an attached zoom.
+    // Normal grid pruning and tile-level transforms still run on viewreset.
+    delete events.viewprereset
+    return events
+  }
+}
+
+function PreviewTiles() {
+  const map = useMap()
+  useEffect(() => {
+    const tiles = new PreviewTileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      minZoom: MIN_MAP_ZOOM, minNativeZoom: 0, attribution: `© ${OSM_CREDIT}`,
+      updateWhenIdle: false, updateWhenZooming: true, updateInterval: 100, keepBuffer: 4,
+    }).addTo(map)
+    return () => { tiles.remove() }
+  }, [map])
+  return null
+}
+
+
 function hasVisibleSize(map: L.Map): boolean {
   const container = map.getContainer()
   return container.clientWidth > 0 && container.clientHeight > 0
@@ -61,9 +92,15 @@ function visibleWorldRects(map: L.Map, padding = 0.06) {
   return worldRectsForBounds({ west: bounds.getWest(), east: bounds.getEast(), north: bounds.getNorth(), south: bounds.getSouth() })
 }
 
-function mapPadding(map: L.Map): { paddingTopLeft: L.PointExpression; paddingBottomRight: L.PointExpression } {
+function mapPadding(map: L.Map, embedded = false): { paddingTopLeft: L.PointExpression; paddingBottomRight: L.PointExpression } {
   const container = map.getContainer()
   const mapRect = container.getBoundingClientRect()
+  // Embedded previews have their own overlays and must not reserve space for
+  // the application's navigation or map sidebar outside their viewport.
+  if (embedded) return {
+    paddingTopLeft: [Math.min(24, mapRect.width * .08), Math.min(110, mapRect.height * .28)],
+    paddingBottomRight: [Math.min(24, mapRect.width * .08), Math.min(64, mapRect.height * .2)],
+  }
   const sidebar = container.closest('.workspace')?.querySelector('.sidebar')?.getBoundingClientRect()
   if (mapRect.width <= 680) {
     const nav = container.closest('.app-shell')?.querySelector('.main-nav')?.getBoundingClientRect()
@@ -74,7 +111,7 @@ function mapPadding(map: L.Map): { paddingTopLeft: L.PointExpression; paddingBot
   return { paddingTopLeft: [Math.min(sidebar.right - mapRect.left + 24, mapRect.width * 0.55), 70], paddingBottomRight: [50, 70] }
 }
 
-const RouteLayer = memo(function RouteLayer({ segments, isDark, active }: { segments: RouteSegment[]; isDark: boolean; active: boolean }) {
+const RouteLayer = memo(function RouteLayer({ segments, isDark, active, continuous = false }: { segments: RouteSegment[]; isDark: boolean; active: boolean; continuous?: boolean }) {
   const map = useMap()
   const geometry = useMemo(() => ({
     ground: createRouteGeometry(segments.filter(segment => segment.transport !== 'flight')),
@@ -104,20 +141,21 @@ const RouteLayer = memo(function RouteLayer({ segments, isDark, active }: { segm
     }
     let pending = 0
     const schedule = () => {
-      if (pending) cancelAnimationFrame(pending)
+      if (pending) return
       pending = requestAnimationFrame(() => { pending = 0; redraw() })
     }
-    map.on('moveend zoomend resize', schedule)
+    const events = continuous ? 'move zoom resize' : 'moveend zoomend resize'
+    map.on(events, schedule)
     redraw()
     return () => {
-      map.off('moveend zoomend resize', schedule)
+      map.off(events, schedule)
       if (pending) cancelAnimationFrame(pending)
       flightCasing?.remove()
       flightRoute.remove()
       casing?.remove()
       route.remove()
     }
-  }, [map, geometry, isDark, active])
+  }, [map, geometry, isDark, active, continuous])
   return null
 })
 
@@ -266,7 +304,7 @@ const PointSelection = memo(function PointSelection({ index, onSelect, active, p
   return null
 })
 
-function ViewportAndControls({ points, selectedPoint, language, active, boundary, countryBoundary }: { points: TimelinePoint[]; selectedPoint: TimelinePoint | null; language: Language; active: boolean; boundary?: CountryFeature; countryBoundary?: boolean }) {
+function ViewportAndControls({ points, selectedPoint, language, active, boundary, countryBoundary, embedded }: { points: TimelinePoint[]; selectedPoint: TimelinePoint | null; language: Language; active: boolean; boundary?: CountryFeature; countryBoundary?: boolean; embedded?: boolean }) {
   const map = useMap()
   const controls = useRef<HTMLDivElement>(null)
   const displayedPoints = useRef<TimelinePoint[] | null>(null)
@@ -311,8 +349,8 @@ function ViewportAndControls({ points, selectedPoint, language, active, boundary
     const midpoint = bounds.getCenter().lng
     const offset = longitudeNear(midpoint, map.getCenter().lng) - midpoint
     const nearby = L.latLngBounds([bounds.getSouth(), bounds.getWest() + offset], [bounds.getNorth(), bounds.getEast() + offset])
-    map.fitBounds(nearby, { ...mapPadding(map), maxZoom: points.length === 1 ? 14 : 15, animate: false })
-  }, [active, map, bounds, points.length])
+    map.fitBounds(nearby, { ...mapPadding(map, embedded), maxZoom: points.length === 1 ? 14 : 15, animate: false })
+  }, [active, map, bounds, points.length, embedded])
   const centerOverview = useCallback(() => {
     const target = overview.current
     if (!active || !target || map.getZoom() !== target.zoom) return
@@ -328,7 +366,7 @@ function ViewportAndControls({ points, selectedPoint, language, active, boundary
     // changing the geographic center, then fit only a genuinely new selection.
     const wasAtOverview = overview.current?.zoom === map.getZoom()
     map.invalidateSize({ pan: true, animate: false })
-    const padding = mapPadding(map)
+    const padding = mapPadding(map, embedded)
     if (map.getSize().y - L.point(padding.paddingBottomRight).y < 72) return
     const topLeft = L.point(padding.paddingTopLeft)
     const bottomRight = L.point(padding.paddingBottomRight)
@@ -360,7 +398,7 @@ function ViewportAndControls({ points, selectedPoint, language, active, boundary
       const target = left.add(right).divideBy(2)
       map.panBy(position.subtract(target), { animate: false })
     }
-  }, [active, map, points, fit, selectedPoint, centerOverview, boundary])
+  }, [active, map, points, fit, selectedPoint, centerOverview, boundary, embedded])
   useEffect(() => {
     synchronizeRef.current = synchronize
     synchronize()
@@ -400,15 +438,130 @@ function ViewportAndControls({ points, selectedPoint, language, active, boundary
   </div>
 }
 
+function PlaybackHead({ playback, points, isDark }: { playback: JourneyPlayback; points: TimelinePoint[]; isDark: boolean }) {
+  const map = useMap()
+  const tail = useMemo(() => [playback.tail], [playback.tail])
+  useEffect(() => {
+    if (playback.follow || !points.length) return
+    const bounds = L.latLngBounds(points.map(point => [point.lat, longitudeNear(point.lng, points[0]!.lng)] as [number, number]))
+    map.fitBounds(bounds, { ...mapPadding(map, true), maxZoom: 15, animate: false })
+  }, [map, playback.follow, points])
+  const planned = useRef<FollowView | null>(null)
+  const motion = useRef({ lastAt: -Infinity, zoomInAt: 0 })
+  useEffect(() => {
+    if (!playback.follow && !playback.ending) { planned.current = null; motion.current = { lastAt: -Infinity, zoomInAt: 0 }; return }
+    // Moving route vertices must use the same projection frame as the tiles.
+    // During flyTo, Leaflet normally transforms old SVG geometry; updating the
+    // route simultaneously otherwise applies that camera transform twice.
+    const synchronize = () => { map.fire('viewreset') }
+    map.on('move', synchronize)
+    return () => { map.off('move', synchronize); stopPlaybackCamera(map); planned.current = null }
+  }, [map, playback.follow, playback.ending])
+  useEffect(() => {
+    let retry: number | undefined
+    const apply = () => {
+      const bounds = playback.camera
+      if (!playback.follow || playback.ending || playback.hardAttach || !bounds) return
+      const size = map.getSize()
+      const center = projectLocation(map.getCenter().lat, map.getCenter().lng)
+      const actual = { x: center.x, y: center.y, zoom: map.getZoom() }
+      const safe = containFollowHead(actual, playback.point, size.x, size.y, map.getMinZoom())
+      if (safe !== actual) {
+        stopPlaybackCamera(map)
+        map.setView(map.getCenter(), safe.zoom, { animate: false })
+        planned.current = safe
+        motion.current = { lastAt: performance.now(), zoomInAt: 0 }
+        return
+      }
+      const previous = planned.current ?? { x: center.x, y: center.y, zoom: map.getZoom() }
+      const next = planFollowView(bounds, previous, size.x, size.y, map.getMinZoom())
+      const movement = Math.hypot(next.x - previous.x, next.y - previous.y) * 256 * 2 ** next.zoom
+      if (movement < 40 && Math.abs(next.zoom - previous.zoom) < .25) { planned.current = previous; motion.current.zoomInAt = 0; return }
+      const now = performance.now()
+      const zoomingIn = next.zoom > previous.zoom + .25
+      if (zoomingIn && planned.current) {
+        if (!motion.current.zoomInAt) motion.current.zoomInAt = now
+        if (now - motion.current.zoomInAt < 650) { retry = window.setTimeout(apply, 651 - (now - motion.current.zoomInAt)); return }
+      } else motion.current.zoomInAt = 0
+      const urgent = next.zoom < previous.zoom - .75 || movement > Math.max(size.x, size.y) * .7
+      // Finish one deliberate movement before starting another. A major upcoming
+      // jump can still widen immediately; small local changes must wait.
+      if (!urgent && now - motion.current.lastAt < 950) { retry = window.setTimeout(apply, 951 - (now - motion.current.lastAt)); return }
+      planned.current = next
+      motion.current.lastAt = now
+      motion.current.zoomInAt = 0
+      const position = map.unproject(L.point(next.x * 256, next.y * 256), 0)
+      // Leaflet's continuous fly animation preserves tile layers. setView on every
+      // frame fired viewprereset and discarded in-flight tile requests repeatedly.
+      map.flyTo(position, next.zoom, { duration: Math.max(.35, Math.min(.65, (playback.transitionSeconds ?? .5) * (next.zoom > previous.zoom ? .8 : 1))), noMoveStart: true })
+    }
+    apply()
+    return () => { if (retry !== undefined) window.clearTimeout(retry) }
+  }, [map, playback.follow, playback.camera, playback.point, playback.transitionSeconds, playback.hardAttach, playback.ending])
+
+  const attachTarget = useRef(playback)
+  useEffect(() => { attachTarget.current = playback }, [playback])
+  useEffect(() => {
+    if (!playback.follow || playback.ending || !playback.hardAttach) return
+    stopPlaybackCamera(map)
+    planned.current = null
+    motion.current = { lastAt: -Infinity, zoomInAt: 0 }
+    let request = 0
+    let zoomFrom = map.getZoom(), zoomTo = zoomFrom, zoomStarted = performance.now()
+    const move = (now: number) => {
+      const target = attachTarget.current
+      if (!map.getPane('mapPane')) return
+      if (target.attached) {
+        const size = map.getSize()
+        const desiredZoom = attachedZoom(target.attached, size.x, size.y, map.getMinZoom(), target.fixedZoom)
+        if (Math.abs(desiredZoom - zoomTo) > .001) {
+          zoomFrom = map.getZoom(); zoomTo = desiredZoom; zoomStarted = now
+        }
+        const t = Math.min(1, (now - zoomStarted) / 650)
+        const eased = t * t * (3 - 2 * t)
+        const zoom = zoomFrom + (zoomTo - zoomFrom) * eased
+        const position = L.latLng(target.point.lat, longitudeNear(target.point.lng, map.getCenter().lng))
+        if (Math.abs(map.getZoom() - zoom) > .0001) map.setView(position, zoom, { animate: false })
+        else if (map.project(position).distanceTo(map.project(map.getCenter())) > .1) map.panTo(position, { animate: false })
+      }
+      request = requestAnimationFrame(move)
+    }
+    request = requestAnimationFrame(move)
+    return () => { cancelAnimationFrame(request); stopPlaybackCamera(map) }
+  }, [map, playback.follow, playback.hardAttach, playback.ending])
+  const outro = useRef({ progress: 0, entered: false })
+  useEffect(() => { outro.current.progress = playback.outroProgress ?? 0 }, [playback.outroProgress])
+  useEffect(() => {
+    if (!playback.ending || !points.length) { outro.current.entered = false; return }
+    const wasEnding = outro.current.entered
+    outro.current.entered = true
+    const bounds = L.latLngBounds(points.map(point => [point.lat, longitudeNear(point.lng, points[0]!.lng)] as [number, number]))
+    const options = { ...mapPadding(map, true), maxZoom: Math.min(15, map.getZoom()) }
+    if (playback.playing) {
+      map.flyToBounds(bounds, { ...options, duration: Math.max(.1, 2 * (1 - outro.current.progress) - .3) })
+    } else {
+      stopPlaybackCamera(map)
+      if (!wasEnding || outro.current.progress >= 1) map.fitBounds(bounds, { ...options, animate: false })
+    }
+    return () => { stopPlaybackCamera(map) }
+  }, [map, points, playback.ending, playback.playing])
+  const color = getMapColors(isDark).route
+  return <>
+    <RouteLayer continuous segments={tail} isDark={isDark} active />
+    <CircleMarker center={[playback.point.lat, longitudeNear(playback.point.lng, map.getCenter().lng)]} radius={7}
+      interactive={false} pathOptions={{ color: isDark ? '#1c2029' : '#fff', weight: 2.5, fillColor: color, fillOpacity: 1 }} />
+  </>
+}
+
 const MapContents = memo(function MapContents(props: Props) {
-  const { points, routeSegments, pointsOnly, heatCells, selectedPointId, isDark, language, onSelect, boundary, countryBoundary, active = true } = props
+  const { points, routeSegments, pointsOnly, heatCells, selectedPointId, isDark, language, onSelect, boundary, countryBoundary, embedded, playback, active = true } = props
   const index = useMemo(() => createPointSpatialIndex(points), [points])
   const selected = useMemo(() => points.find(point => point.id === selectedPointId) ?? null, [points, selectedPointId])
   const colors = getMapColors(isDark)
   const t = translations[language]
   const locale = locales[language]
-  const first = pointsOnly ? undefined : points[0]
-  const last = !pointsOnly && points.length > 1 ? points[points.length - 1] : undefined
+  const first = pointsOnly || playback ? undefined : points[0]
+  const last = !playback && !pointsOnly && points.length > 1 ? points[points.length - 1] : undefined
   const map = useMap()
   const [centerLng, setCenterLng] = useState(() => map.getCenter().lng)
   useEffect(() => {
@@ -419,11 +572,12 @@ const MapContents = memo(function MapContents(props: Props) {
     return () => { map.off('moveend', update) }
   }, [active, map])
   return <>
-    <ViewportAndControls points={points} selectedPoint={selected} language={language} active={active} boundary={boundary} countryBoundary={countryBoundary} />
+    <ViewportAndControls embedded={embedded} points={points} selectedPoint={selected} language={language} active={active} boundary={boundary} countryBoundary={countryBoundary} />
     <AreaBoundary boundary={boundary} isDark={isDark} active={active} />
-    {!pointsOnly && <RouteLayer segments={routeSegments} isDark={isDark} active={active} />}
-    <PointLayer index={index} isDark={isDark} active={active} pointsOnly={pointsOnly} heatCells={heatCells} />
-    <PointSelection index={index} onSelect={onSelect} active={active} pointsOnly={pointsOnly} />
+    {!pointsOnly && <RouteLayer continuous={Boolean(playback)} segments={routeSegments} isDark={isDark} active={active} />}
+    {playback && <PlaybackHead playback={playback} points={points} isDark={isDark} />}
+    {!playback && <PointLayer index={index} isDark={isDark} active={active} pointsOnly={pointsOnly} heatCells={heatCells} />}
+    {!playback && <PointSelection index={index} onSelect={onSelect} active={active} pointsOnly={pointsOnly} />}
     <Pane name="timeline-markers" style={{ zIndex: 460 }}>
     {first && <CircleMarker center={[first.lat, longitudeNear(first.lng, centerLng)]} radius={7} pathOptions={{ color: colors.border, weight: 2, fillColor: colors.route, fillOpacity: 1 }}>
       <Popup><strong>{t.startPoint}</strong><br />{formatPointInterval(first, locale, true)}</Popup>
@@ -441,9 +595,9 @@ const MapContents = memo(function MapContents(props: Props) {
 const TimelineMap = memo(function TimelineMap(props: Props) {
   const first = props.points[0]
   return <MapContainer className="map-view" center={first ? [first.lat, first.lng] : [0, 0]} zoom={first ? 15 : 2}
-    crs={VIEWPORT_CRS} minZoom={MIN_MAP_ZOOM} maxZoom={18} zoomSnap={0} scrollWheelZoom={false} zoomControl={false} trackResize={false} preferCanvas>
-    <TileLayer minZoom={MIN_MAP_ZOOM} minNativeZoom={0} attribution={`© ${OSM_CREDIT}`} url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />
-    <MapLandCover />
+    crs={VIEWPORT_CRS} minZoom={MIN_MAP_ZOOM} maxZoom={18} zoomSnap={0} scrollWheelZoom={false} zoomControl={false} trackResize={false} fadeAnimation={!props.embedded} preferCanvas={!props.embedded}>
+    {props.embedded ? <PreviewTiles /> : <TileLayer minZoom={MIN_MAP_ZOOM} minNativeZoom={0} attribution={`© ${OSM_CREDIT}`} url="https://tile.openstreetmap.org/{z}/{x}/{y}.png" />}
+    <MapLandCover continuous={props.embedded} />
     <MapContents {...props} />
   </MapContainer>
 })

@@ -59,6 +59,12 @@ export function formatPointDateTime(timestamp: string, lat: number, lng: number,
   return Number.isFinite(time) ? dateFormatter('point', locale, timeZoneAt(lat, lng)).format(time) : '—'
 }
 
+/** Animation dates follow the current location, including when the clock is hidden. */
+export function formatPlaybackDate(point: Pick<TimelinePoint, 'timestamp' | 'lat' | 'lng'>, locale: string, periodDays: number): string {
+  const time = Date.parse(point.timestamp)
+  return Number.isFinite(time) ? dateFormatter(periodDays > 30 ? 'date' : 'point', locale, timeZoneAt(point.lat, point.lng)).format(time) : '—'
+}
+
 export function formatPointDateTimeAtLocation(timestamp: string, lat: number, lng: number, locale: string): string {
   const time = Date.parse(timestamp)
   return Number.isFinite(time) ? dateFormatter('detailedPoint', locale, timeZoneAt(lat, lng)).format(time) : '—'

@@ -3,6 +3,7 @@ import { parseTimeline, type TimelinePoint } from './timeline'
 import { demoTimeline, demoStartDate, demoEndDate } from './demoTimeline'
 import { CITY_RADIUS_KM, selectPlaceEntriesYear, selectPlacesYear, type PlaceEntry } from './places'
 import type { TimelineTrip } from './trips'
+import { foreignCountryCodes } from './tripsView'
 import { demoHomeLocationStorageKey, getStoredHomeLocations, homeLocationStorageKey, type DatedHomeLocation, getStoredHomeRadius, homeRadiusForUnits, homeRadiusStorageKey, normalizeHomeRadius } from './tripSettings'
 import { getStoredLanguage, languageStorageKey, locales, translations, type Language } from './i18n'
 import { buildRouteSegments } from './routes'
@@ -25,7 +26,7 @@ import { distanceUnitsStorageKey, formatCalendarDate, formatPlaceDate, formatDis
 import './App.css'
 
 type DateMode = 'day' | 'period'
-type ActiveTab = 'map' | 'trips' | 'places' | 'statistics'
+type ActiveTab = 'map' | 'trips' | 'places' | 'statistics' | 'animate'
 type PlaceScope = { kind: 'country' | 'city' | 'area'; name: string; key: string; countryName?: string; countryCode?: string }
 const TimelineGlobe = lazy(() => import('./TimelineGlobe').catch(() => ({ default: GlobeLoadFailure })))
 
@@ -34,6 +35,7 @@ function GlobeLoadFailure({ onUnavailable }: { onUnavailable: () => void }) {
   return <></>
 }
 
+const Animate = lazy(() => import('./Animate.tsx'))
 const Statistics = lazy(() => import('./Statistics.tsx'))
 const Trips = lazy(() => import('./Trips.tsx'))
 const MergeDialog = lazy(() => import('./MergeDialog.tsx'))
@@ -311,7 +313,7 @@ function App() {
     <button className="quality-reopen quiet-button" type="button" onClick={() => setQualityDismissed(false)}>{t.showLocationQuality}</button>
   ) : (
     <section className="quality-notice" aria-label={t.locationQuality}>
-      <button className="quality-dismiss" type="button" aria-label={t.dismissQualityNotice} title={t.dismissQualityNotice} onClick={() => setQualityDismissed(true)}><Icon name="close" /></button>
+      <button className="quality-dismiss app-close-button" type="button" aria-label={t.dismissQualityNotice} title={t.dismissQualityNotice} onClick={() => setQualityDismissed(true)}><Icon name="close" /></button>
       <strong>{pointQuality.excluded.length.toLocaleString(locale)} {t.suspectPoints}</strong>
       <p>{showSuspectPoints ? t.suspectPointsIncluded : t.suspectPointsHidden}</p>
       <label><input type="checkbox" checked={showSuspectPoints} onChange={event => {
@@ -344,6 +346,7 @@ function App() {
           <button className={'nav-item' + (activeTab === 'trips' ? ' is-current' : '')} aria-current={activeTab === 'trips' ? 'page' : undefined} type="button" onClick={() => { setPlacesRequested(true); setTripsRequested(true); setActiveTab('trips') }}><Icon name="route" /><span>{t.trips}</span></button>
           <button className={'nav-item' + (activeTab === 'places' ? ' is-current' : '')} aria-current={activeTab === 'places' ? 'page' : undefined} type="button" onClick={() => { setPlacesRequested(true); setActiveTab('places') }}><Icon name="globe" /><span>{t.places}</span></button>
           <button className={'nav-item' + (activeTab === 'statistics' ? ' is-current' : '')} aria-current={activeTab === 'statistics' ? 'page' : undefined} type="button" onClick={() => { setPlacesRequested(true); setStatisticsRequested(true); setActiveTab('statistics') }}><Icon name="chart" /><span>{t.statistics}</span></button>
+          <button className={'nav-item' + (activeTab === 'animate' ? ' is-current' : '')} aria-current={activeTab === 'animate' ? 'page' : undefined} type="button" onClick={() => setActiveTab('animate')}><Icon name="play" /><span>{language === 'nb' ? 'Animer' : 'Animate'}</span></button>
         </nav>
 
         {settingsMenu}
@@ -407,7 +410,7 @@ function App() {
                 </select>
               </label>}
               {placeMode !== 'countries' && <div className="places-search" data-open={placeSearchOpen}>
-                <button ref={searchButton} type="button" className="toolbar-button" aria-label={t.searchPlaces} title={t.searchPlaces} aria-controls="places-search-input" aria-expanded={placeSearchOpen}
+                <button ref={searchButton} type="button" className={'toolbar-button' + (placeSearchOpen ? ' app-close-button' : '')} aria-label={t.searchPlaces} title={t.searchPlaces} aria-controls="places-search-input" aria-expanded={placeSearchOpen}
                   onClick={() => placeSearchOpen ? closePlaceSearch() : setPlaceSearchOpen(true)}><Icon name={placeSearchOpen ? 'close' : 'search'} /></button>
                 <input id="places-search-input" ref={searchInput} inert={!placeSearchOpen}
                   type="search" aria-label={t.searchPlaces} placeholder={t.searchPlaces} value={placeQuery} onChange={event => setPlaceQuery(event.target.value)}
@@ -446,6 +449,10 @@ function App() {
           <Statistics settings={reportSettings} distanceUnits={distanceUnits} data={statistics} loading={statisticsLoading} error={placesError ? t[placesError] : undefined} language={language} isDemo={isDemo} onRetry={retryPlaces} onOpenRange={openStatisticsRange} />
         </Suspense>
       </div>}
+      {activeTab === 'animate' && <Suspense fallback={<div className="places-message" role="status">{t.analysing}</div>}>
+        <Animate dataset={dataset} trip={tripScope ? { name: tripScope.scope === 'international' ? foreignCountryCodes(tripScope).map(code => countryName(code)).join(' · ') || tripName : tripName, from: tripScope.startDate, to: tripScope.endDate } : undefined} initialFrom={dateMode === 'day' ? selectedDate : fromDate} initialTo={dateMode === 'day' ? selectedDate : toDate}
+          language={language} isDark={isDark} distanceUnits={distanceUnits} settings={reportSettings} />
+      </Suspense>}
       <div className="workspace" hidden={activeTab !== 'map'}>
         <aside className="sidebar">
           <div ref={sheetContent} className="sheet-content" id="map-sheet-content">
@@ -528,9 +535,9 @@ function App() {
               {tripScope && <>
                 <strong>{tripCategoryName} · {tripName}</strong>
                 <button className="scope-toggle" type="button" onClick={() => setActiveTab('trips')}>{t.backToTrips}</button>
-                <button className="scope-toggle active" type="button" onClick={() => { setTripScope(null); setSelectedPointId(null) }}>{t.showDateRange} ×</button>
+                <button className="scope-toggle active" type="button" onClick={() => { setTripScope(null); setSelectedPointId(null) }}>{t.showDateRange}<Icon name="close" /></button>
               </>}
-              {placeScope && <button className={'scope-toggle' + (placeViewEnabled ? ' active' : '')} type="button" onClick={() => setPlaceViewEnabled(enabled => !enabled)}>{placeViewEnabled ? t.showCalendar + ' · ' + scopeName + ' ×' : t.showAgain + ' · ' + scopeName}</button>}
+              {placeScope && <button className={'scope-toggle' + (placeViewEnabled ? ' active' : '')} type="button" onClick={() => setPlaceViewEnabled(enabled => !enabled)}>{placeViewEnabled ? t.showCalendar + ' · ' + scopeName : t.showAgain + ' · ' + scopeName}{placeViewEnabled && <Icon name="close" />}</button>}
             </div>}
 
             <section className="summary-section">

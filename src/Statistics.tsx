@@ -154,7 +154,7 @@ function MonthlyChart({ data, period, year, language, t, distanceUnits, onOpenRa
     </div>
     <p className="statistics-note">{year === null ? t.combinedMonths : t.openMonth}</p>
     {year === null && chosenMonth !== null && <div className="statistics-month-years">
-      <div><strong>{monthNames[chosenMonth - 1]} · {t.chooseMonthYear}</strong><button type="button" className="statistics-close" aria-label={t.close} onClick={() => setChosenMonth(null)}><Icon name="close" /></button></div>
+      <div><strong>{monthNames[chosenMonth - 1]} · {t.chooseMonthYear}</strong><button type="button" className="statistics-close app-close-button" aria-label={t.close} onClick={() => setChosenMonth(null)}><Icon name="close" /></button></div>
       <div className="statistics-month-year-options">{[...data.years].sort((a, b) => b - a).map(candidate => {
         const month = data.byYear[String(candidate)]?.monthly.find(entry => entry.month === chosenMonth)
         return month && (month.recordedDays > 0 || month.distanceKm > 0) ? <button key={candidate} type="button" onClick={() => onOpenRange(...monthRange(candidate, chosenMonth))}><strong>{candidate}</strong><span>{valueLabel(month.distanceKm)}</span><Icon name="arrow" /></button> : null

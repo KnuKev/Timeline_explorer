@@ -106,7 +106,7 @@ export default function HomeLocationDialog({ language, saved, suggested, overvie
     onCancel={event => { event.preventDefault(); onClose() }}>
     <div className="merge-dialog-heading">
       <h2 id={titleId}>{saved.length ? t.edit : t.select}</h2>
-      <button type="button" className="merge-close" aria-label={mergeTranslations[language].close} onClick={onClose}><Icon name="close" /></button>
+      <button type="button" className="merge-close app-close-button" aria-label={mergeTranslations[language].close} onClick={onClose}><Icon name="close" /></button>
     </div>
     <p className="merge-description" id={descriptionId}>{t.instructions}</p>
     <MapContainer key={mapVersion} className="home-location-map" center={location ?? overview ?? [25, 0]} zoom={location ? 14 : overview ? 10 : 2} minZoom={1} maxZoom={19}

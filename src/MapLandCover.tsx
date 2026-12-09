@@ -36,11 +36,12 @@ class LandCoverLayer extends L.GridLayer {
   }
 }
 
-export default function MapLandCover() {
+export default function MapLandCover({ continuous = false }: { continuous?: boolean }) {
   const map = useMap()
   useEffect(() => {
     const layer = new LandCoverLayer({
       className: 'map-land-cover',
+      ...(continuous ? { updateWhenIdle: false, updateInterval: 100, keepBuffer: 4 } : {}),
       minZoom: MIN_MAP_ZOOM,
       minNativeZoom: 0,
       maxZoom: 4,
@@ -48,6 +49,6 @@ export default function MapLandCover() {
       zIndex: 2,
     }).addTo(map)
     return () => { layer.remove() }
-  }, [map])
+  }, [map, continuous])
   return null
 }

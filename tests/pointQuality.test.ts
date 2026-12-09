@@ -94,3 +94,23 @@ test('does not use an implausible bridge as proof that the middle point is wrong
   ])
   assert.equal(result.excluded.length, 0)
 })
+
+test('flags the regional 13-minute-out, one-minute-back GPS excursion', () => {
+  const points = [
+    point('before', '2026-07-11T15:21:00Z', 61.8368, 8.5671),
+    point('bad', '2026-07-11T15:34:00Z', 61.3801, 8.8121),
+    point('after', '2026-07-11T15:35:00Z', 61.8382, 8.5705),
+  ]
+  const result = analysePointQuality(points)
+  assert.deepEqual(result.excluded.map(entry => entry.point.id), ['bad'])
+  assert.deepEqual(result.points.map(point => point.id), ['before', 'after'])
+  assert.equal(points.length, 3)
+})
+
+test('keeps plausible regional flights and one-way regional travel', () => {
+  const before = point('before', '2026-07-11T15:21:00Z', 61.8368, 8.5671)
+  const away = point('away', '2026-07-11T15:34:00Z', 61.3801, 8.8121)
+  const after = point('after', '2026-07-11T15:47:00Z', 61.8382, 8.5705)
+  assert.equal(analysePointQuality([before, away, after]).excluded.length, 0)
+  assert.equal(analysePointQuality([before, away]).excluded.length, 0)
+})

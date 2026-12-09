@@ -697,3 +697,17 @@
 .coordinate-copy-error { color: var(--text-secondary); font-size: 11px; }
 .coordinate-copy-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 @media (max-width: 767px) { .selected-card { grid-template-columns: minmax(0, 1fr) 44px; } .selected-card-action { width: 44px; height: 44px; } }
+
+.app-shell button.app-close-button { display: grid; place-items: center; flex: 0 0 auto; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
+.app-shell button.app-close-button:hover { background: var(--surface-muted); }
+.app-shell button.app-close-button .ui-icon { display: block; width: 18px; height: 18px; margin: 0; }
+.quality-notice { padding-inline-end: 52px; }
+.scope-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.scope-toggle .ui-icon { width: 16px; height: 16px; }
+.leaflet-container a.leaflet-popup-close-button { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border-radius: 8px; }
+.leaflet-container a.leaflet-popup-close-button span { display: none; }
+.leaflet-container a.leaflet-popup-close-button::before, .leaflet-container a.leaflet-popup-close-button::after { content: ''; position: absolute; top: 50%; left: 50%; width: 14px; height: 1.5px; border-radius: 1px; background: currentColor; transform: translate(-50%, -50%) rotate(45deg); }
+.leaflet-container a.leaflet-popup-close-button::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.leaflet-container a.leaflet-popup-close-button:hover { background: var(--surface-muted); }
+.leaflet-popup-content { margin-inline-end: 40px; }
+@media (max-width: 680px) { .app-shell button.app-close-button { width: 44px; height: 44px; } .quality-notice { padding-inline-end: 58px; } }

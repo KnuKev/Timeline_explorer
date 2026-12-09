@@ -125,7 +125,7 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
     const { clientWidth: width, clientHeight: height } = container
     if (!width || !height) return
     const sidebar = container.closest('.workspace')?.querySelector('.sidebar')
-    const divider = (sidebar?.getBoundingClientRect().right ?? 0) - container.getBoundingClientRect().left
+    const divider = sidebar ? Math.max(0, sidebar.getBoundingClientRect().right - container.getBoundingClientRect().left) : 0
     const padding = width > 680
       ? { top: 60, bottom: 43, left: Math.min(divider + 24, width * .55), right: 62 }
       : { top: 26, bottom: Math.min(110, height * .25), left: 16, right: 16 }

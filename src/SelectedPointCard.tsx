@@ -36,7 +36,7 @@ export default function SelectedPointCard({ point, language, suspect, onClose }:
 
   return <div className="selected-card">
     <span className="selected-point-date">{formatPointInterval(point, locales[language], true)}</span>
-    <button type="button" className="selected-card-action" aria-label={t.closeDetails} onClick={onClose}><Icon name="close" /></button>
+    <button type="button" className="selected-card-action app-close-button" aria-label={t.closeDetails} onClick={onClose}><Icon name="close" /></button>
     <span className="selected-coordinates" ref={coordinateText} dir="ltr">{coordinates}</span>
     <button type="button" className="selected-card-action" aria-label={copyState === 'copied' ? t.coordinatesCopied : t.copyCoordinates}
       title={copyState === 'copied' ? t.coordinatesCopied : t.copyCoordinates} onClick={copyCoordinates}>

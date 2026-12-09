@@ -15,6 +15,8 @@ export type PointQualityResult = {
 const MIN_JUMP_KM = 100
 const MIN_SHORT_JUMP_KM = 10
 const MAX_SHORT_JUMP_WINDOW_MS = 2 * 60_000
+const MAX_REGIONAL_RETURN_MS = 30 * 60_000
+const MIN_REGIONAL_RETURN_KM = 25
 // Deliberately above normal commercial aircraft speeds. Distance alone is not a fault.
 const MAX_PLAUSIBLE_SPEED_KMH = 1_500
 const MAX_EXCURSION_POINTS = 3
@@ -36,7 +38,8 @@ function speedKmh(distance: number, elapsedMs: number): number {
 
 /**
  * Flag only a short, distant detour bracketed by nearby, compatible observations.
- * Both travel legs must be implausible, while skipping the detour must be plausible.
+ * Both legs must be implausible, or a regional detour must return to within
+ * one kilometre with an impossible leg. Skipping it must remain plausible.
  * An endpoint, a one-way jump, or a real long-distance journey is not enough evidence.
  * Input objects are retained so the UI can reveal every suspected point again.
  */
@@ -53,7 +56,10 @@ export function analysePointQuality(points: TimelinePoint[]): PointQualityResult
     const firstTime = timestamps[index]!
     if (!Number.isFinite(previousTime) || !Number.isFinite(firstTime) || firstTime < previousTime) continue
     const outbound = distanceBetween(previous, first)
-    if (outbound < MIN_SHORT_JUMP_KM || speedKmh(outbound, firstTime - previousTime) <= MAX_PLAUSIBLE_SPEED_KMH) continue
+    if (outbound < MIN_SHORT_JUMP_KM) continue
+    const outboundImpossible = speedKmh(outbound, firstTime - previousTime) > MAX_PLAUSIBLE_SPEED_KMH
+    const possibleRegionalReturn = outbound >= MIN_REGIONAL_RETURN_KM && firstTime - previousTime <= MAX_REGIONAL_RETURN_MS
+    if (!outboundImpossible && !possibleRegionalReturn) continue
 
     let clusterEndTime = firstTime
     for (let count = 1; count <= MAX_EXCURSION_POINTS && index + count < points.length; count++) {
@@ -72,13 +78,18 @@ export function analysePointQuality(points: TimelinePoint[]): PointQualityResult
       const anchorWindow = nextTime - previousTime
       if (!Number.isFinite(nextTime) || nextTime < lastTime || anchorWindow < 0 || anchorWindow > MAX_ANCHOR_WINDOW_MS || clusterEndTime > nextTime) continue
       const inbound = distanceBetween(last, next)
-      if (inbound < MIN_SHORT_JUMP_KM || speedKmh(inbound, nextTime - lastTime) <= MAX_PLAUSIBLE_SPEED_KMH) continue
+      if (inbound < MIN_SHORT_JUMP_KM) continue
+      const inboundImpossible = speedKmh(inbound, nextTime - lastTime) > MAX_PLAUSIBLE_SPEED_KMH
+      if (!inboundImpossible && !outboundImpossible) continue
 
       const direct = distanceBetween(previous, next)
       const shortestLeg = Math.min(outbound, inbound)
       const shortJump = shortestLeg < MIN_JUMP_KM
       // Regional jumps need much closer anchors in both time and space.
-      if (shortJump && anchorWindow > MAX_SHORT_JUMP_WINDOW_MS) continue
+      const regionalReturn = shortestLeg >= MIN_REGIONAL_RETURN_KM && direct <= 1
+        && anchorWindow <= MAX_REGIONAL_RETURN_MS && (outboundImpossible || inboundImpossible)
+      if (!(outboundImpossible && inboundImpossible) && !regionalReturn) continue
+      if (shortJump && anchorWindow > MAX_SHORT_JUMP_WINDOW_MS && !regionalReturn) continue
       const maxDirectDistance = Math.max(shortJump ? 1 : 100, shortestLeg * 0.1)
       if (direct > maxDirectDistance) continue
       if (direct > 1 && speedKmh(direct, anchorWindow) > MAX_PLAUSIBLE_SPEED_KMH) continue

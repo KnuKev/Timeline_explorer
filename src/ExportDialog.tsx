@@ -137,7 +137,7 @@ export default function ExportDialog({ dataset, language, initialFrom, initialTo
     onCancel={event => { event.preventDefault(); close() }}>
     <div className="merge-dialog-heading">
       <h2 id={titleId}>{t.exportTimeline}</h2>
-      <button type="button" className="merge-close" aria-label={mergeTranslations[language].close} onClick={close}><Icon name="close" /></button>
+      <button type="button" className="merge-close app-close-button" aria-label={mergeTranslations[language].close} onClick={close}><Icon name="close" /></button>
     </div>
     <p id={descriptionId} className="merge-description">{labels.description}</p>
     <form onSubmit={event => { event.preventDefault(); prepareDownload() }}>
