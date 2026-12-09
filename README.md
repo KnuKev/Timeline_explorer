@@ -39,7 +39,7 @@ Open **Settings → Export timeline**. Choose a date range or select all dates, 
 Routes, flights, visited places, and other location points appear in separate folders in the KML file. Point markers appear without labels on the map.
 
 ## Animation
-- **Video animation:** Use **Animate** to export a video of a selected date range with different viewing and export options.
+Use **Animate** to export a video of a selected date range with different viewing and export options.
 
 ## Run locally
 
