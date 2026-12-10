@@ -318,6 +318,7 @@
   background: var(--map-surface);
 }
 .globe-credit { right: 0; bottom: 0; padding: 1px 5px; font-size: 10px; }
+.globe-credit a { color: inherit; text-decoration: underline; }
 .globe-status {
   top: 76px;
   left: max(calc(var(--sidebar-width) + 2 * var(--workspace-gap)), 16px);

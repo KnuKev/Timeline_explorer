@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Map as GlobeMap, setWorkerUrl, type GeoJSONSource, type StyleSpecification } from 'maplibre-gl'
+import { Map as GlobeMap, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import type { FeatureCollection } from 'geojson'
-import { feature } from 'topojson-client'
-import type { GeometryCollection, Topology } from 'topojson-specification'
-import worldAtlas from 'world-atlas/countries-110m.json' with { type: 'json' }
 import type { TimelinePoint } from './timeline'
 import type { RouteSegment } from './routes'
-import { globeCountries, globePoints, globeRoutes } from './globeGeometry'
-import { createPointSpatialIndex, shortestLongitudeRange, worldRectsForBounds } from './mapSpatial'
+import type { CountryFeature } from './places'
+import { globeBoundary, globeSelectionBounds } from './globeSelection'
+import { applyDarkGlobeColors, applyGlobeLabels, globeStyleUrl } from './globeStyle'
+import { globePoints, globeRoutes } from './globeGeometry'
+import { createPointSpatialIndex, worldRectsForBounds } from './mapSpatial'
 import { getMapColors, POINTS_MIN_ZOOM } from './mapAppearance'
 import { translations, type Language } from './i18n'
 import Icon from './Icon'
@@ -16,6 +16,9 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 
 type Props = {
   active: boolean
+  boundary?: CountryFeature
+  countryBoundary?: boolean
+  pointsOnly?: boolean
   points: TimelinePoint[]
   routeSegments: RouteSegment[]
   selectedPoint: TimelinePoint | undefined | null
@@ -26,67 +29,41 @@ type Props = {
   selectionKey?: string
 }
 
-const atlas = worldAtlas as unknown as Topology<{ countries: GeometryCollection }>
-const countries = globeCountries(feature(atlas, atlas.objects.countries))
 const empty: FeatureCollection = { type: 'FeatureCollection', features: [] }
 // At a street-level scale, MapLibre uses 512-pixel world tiles and Leaflet
 // uses 256. The same scale therefore has a one-level zoom offset.
 const GLOBE_POINTS_MIN_ZOOM = POINTS_MIN_ZOOM - 1
 
-function globeColors(isDark: boolean) {
-  return {
-    ocean: isDark ? '#14253a' : '#c4ddec',
-    land: isDark ? '#344a48' : '#e4ead5',
-    boundary: isDark ? '#526765' : '#9eae9d',
-    ...getMapColors(isDark),
-  }
+function addJourneyLayers(map: GlobeMap, isDark: boolean) {
+  const colors = getMapColors(isDark)
+  map.setProjection({ type: 'globe' })
+  map.setSky({ 'atmosphere-blend': 0 })
+  if (isDark) applyDarkGlobeColors(map)
+  for (const id of ['routes', 'observations', 'selected', 'area-boundary']) map.addSource(id, { type: 'geojson', data: empty })
+  const labelLayer = map.getStyle().layers.find(layer => layer.type === 'symbol')?.id
+  map.addLayer({ id: 'area-fill', source: 'area-boundary', type: 'fill', paint: { 'fill-color': colors.route, 'fill-opacity': isDark ? .14 : .10 } }, labelLayer)
+  map.addLayer({ id: 'area-outline', source: 'area-boundary', type: 'line', paint: { 'line-color': isDark ? '#94a3b8' : '#64748b', 'line-width': 1, 'line-opacity': .85 } })
+  // A narrow border keeps routes readable over roads and place names.
+  map.addLayer({ id: 'route-outline', source: 'routes', type: 'line', filter: ['==', ['get', 'flight'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': colors.border, 'line-width': 4.5, 'line-opacity': .8 } })
+  map.addLayer({ id: 'ground', source: 'routes', type: 'line', filter: ['==', ['get', 'flight'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': colors.route, 'line-width': 2.5 } })
+  map.addLayer({ id: 'flights', source: 'routes', type: 'line', filter: ['==', ['get', 'flight'], true], paint: { 'line-color': colors.route, 'line-width': 2.4, 'line-dasharray': [2, 2] } })
+  map.addLayer({ id: 'points', source: 'observations', type: 'circle', minzoom: GLOBE_POINTS_MIN_ZOOM, paint: { 'circle-color': colors.point, 'circle-opacity': .65, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 1.3, 6, 2.8, 13, 3.5] } })
+  map.addLayer({ id: 'highlight', source: 'selected', type: 'circle', paint: { 'circle-color': colors.selected, 'circle-radius': 6, 'circle-stroke-width': 1.5, 'circle-stroke-color': colors.border } })
 }
 
-function globeStyle(isDark: boolean): StyleSpecification {
-  const colors = globeColors(isDark)
-  return {
-    version: 8,
-    projection: { type: 'globe' },
-    sky: { 'atmosphere-blend': 0 },
-    sources: {
-      countries: { type: 'geojson', data: countries },
-      routes: { type: 'geojson', data: empty },
-      observations: { type: 'geojson', data: empty },
-      selected: { type: 'geojson', data: empty },
-    },
-    layers: [
-      { id: 'ocean', type: 'background', paint: { 'background-color': colors.ocean } },
-      { id: 'land', source: 'countries', type: 'fill', paint: { 'fill-color': colors.land } },
-      { id: 'boundaries', source: 'countries', type: 'line', paint: { 'line-color': colors.boundary, 'line-width': .55 } },
-      { id: 'ground', source: 'routes', type: 'line', filter: ['==', ['get', 'flight'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': colors.route, 'line-width': 2 } },
-      { id: 'flights', source: 'routes', type: 'line', filter: ['==', ['get', 'flight'], true], paint: { 'line-color': colors.route, 'line-width': 2.4, 'line-dasharray': [2, 2] } },
-      { id: 'points', source: 'observations', type: 'circle', minzoom: GLOBE_POINTS_MIN_ZOOM, paint: { 'circle-color': colors.point, 'circle-opacity': .65, 'circle-radius': ['interpolate', ['linear'], ['zoom'], 0, 1.3, 6, 2.8, 13, 3.5] } },
-      { id: 'highlight', source: 'selected', type: 'circle', paint: { 'circle-color': colors.selected, 'circle-radius': 6, 'circle-stroke-width': 1.5, 'circle-stroke-color': colors.ocean } },
-    ],
-  }
-}
-
-function selectionBounds(points: TimelinePoint[]): [[number, number], [number, number]] | undefined {
-  if (!points.length) return
-  let west = Infinity, east = -Infinity, south = Infinity, north = -Infinity
-  for (const point of points) {
-    west = Math.min(west, point.lng)
-    east = Math.max(east, point.lng)
-    south = Math.min(south, point.lat)
-    north = Math.max(north, point.lat)
-  }
-  const [left, right] = shortestLongitudeRange(points, west, east)
-  return [[left, south], [right, north]]
-}
-
-export default function TimelineGlobe({ active, points, routeSegments, selectedPoint, language, isDark, onSelect, onUnavailable, selectionKey }: Props) {
+export default function TimelineGlobe({ active, points, routeSegments, selectedPoint, language, isDark, onSelect, onUnavailable, selectionKey, boundary, countryBoundary, pointsOnly = false }: Props) {
   const container = useRef<HTMLDivElement>(null)
-  const initialDark = useRef(isDark)
+  const currentDark = useRef(isDark)
+  useEffect(() => { currentDark.current = isDark }, [isDark])
+  const appliedDark = useRef(isDark)
+  const [styleRevision, setStyleRevision] = useState(0)
   const [map, setMap] = useState<GlobeMap | null>(null)
   const t = translations[language]
   const routes = useMemo(() => globeRoutes(routeSegments), [routeSegments])
   const observationIndex = useMemo(() => createPointSpatialIndex(points), [points])
-  const bounds = useMemo(() => selectionBounds(points), [points])
+  const bounds = useMemo(() => globeSelectionBounds(points, boundary, countryBoundary), [points, boundary, countryBoundary])
+  const area = useMemo(() => globeBoundary(boundary), [boundary])
+  const minimumPointZoom = pointsOnly ? 0 : GLOBE_POINTS_MIN_ZOOM
 
   useEffect(() => {
     if (!container.current) return
@@ -95,7 +72,7 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
       setWorkerUrl(workerUrl)
       globe = new GlobeMap({
         container: container.current,
-        style: globeStyle(initialDark.current),
+        style: globeStyleUrl(currentDark.current),
         center: [0, 18],
         zoom: .2,
         minZoom: -1,
@@ -112,11 +89,16 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
     const lost = () => onUnavailable()
     const startupError = ({ error }: { error: { message: string } }) => {
       console.warn('Could not load globe view', error.message)
-      onUnavailable()
+      // A failed style cannot display a map. Individual tile failures may recover.
+      if (!globe.getStyle()?.sources?.openmaptiles) onUnavailable()
     }
     globe.on('webglcontextlost', lost)
     globe.on('error', startupError)
-    globe.once('load', () => { globe.off('error', startupError); setMap(globe) })
+    globe.on('style.load', () => {
+      addJourneyLayers(globe, appliedDark.current)
+      setMap(globe)
+      setStyleRevision(value => value + 1)
+    })
     return () => { globe.remove() }
   }, [onUnavailable])
 
@@ -159,7 +141,7 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
       const resizeOverview = previous && (previous.width !== width || previous.height !== height) && Math.abs(map.getZoom() - previous.zoom) < .001
       map.resize()
       if (newSelection || resizeOverview) {
-        fit(true, !newSelection)
+        fit(!boundary, !newSelection)
       }
       lastOverview.current = { points, selectionKey, width, height, zoom: newSelection || resizeOverview ? map.getZoom() : previous!.zoom }
     }
@@ -167,9 +149,16 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
     observer.observe(container.current)
     resize()
     return () => observer.disconnect()
-  }, [map, active, points, fit, selectionKey])
+  }, [map, active, points, fit, selectionKey, boundary])
 
-  useEffect(() => { map?.getSource<GeoJSONSource>('routes')?.setData(routes) }, [map, routes])
+  useEffect(() => {
+    if (map) applyGlobeLabels(map, language)
+  }, [map, language, styleRevision])
+  useEffect(() => {
+    if (map?.getLayer('points')) map.setLayerZoomRange('points', minimumPointZoom, 24)
+  }, [map, minimumPointZoom, styleRevision])
+  useEffect(() => { map?.getSource<GeoJSONSource>('area-boundary')?.setData(area) }, [map, area, styleRevision])
+  useEffect(() => { map?.getSource<GeoJSONSource>('routes')?.setData(routes) }, [map, routes, styleRevision])
   useEffect(() => {
     if (!map || !active) return
     const source = map.getSource<GeoJSONSource>('observations')
@@ -177,7 +166,7 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
     let hasObservations = true
     const update = () => {
       const zoom = map.getZoom()
-      if (zoom < GLOBE_POINTS_MIN_ZOOM) {
+      if (zoom < minimumPointZoom) {
         if (hasObservations) source.setData(empty)
         hasObservations = false
         return
@@ -201,18 +190,18 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
     map.on('moveend', update)
     update()
     return () => { map.off('moveend', update) }
-  }, [map, active, observationIndex])
+  }, [map, active, observationIndex, styleRevision, minimumPointZoom])
   const focusedPointId = useRef<string | undefined>(undefined)
   useEffect(() => {
     map?.getSource<GeoJSONSource>('selected')?.setData(selectedPoint ? globePoints([selectedPoint]) : empty)
     if (!active) return
     if (selectedPoint && focusedPointId.current !== selectedPoint.id) map?.jumpTo({ center: [selectedPoint.lng, selectedPoint.lat] })
     focusedPointId.current = selectedPoint?.id
-  }, [map, selectedPoint, active])
+  }, [map, selectedPoint, active, styleRevision])
   useEffect(() => {
     if (!map) return
     const select = (event: { point: { x: number; y: number } }) => {
-      if (map.getZoom() < GLOBE_POINTS_MIN_ZOOM) {
+      if (map.getZoom() < minimumPointZoom || !map.getLayer('points')) {
         onSelect(null)
         return
       }
@@ -222,18 +211,12 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
     }
     map.on('click', select)
     return () => { map.off('click', select) }
-  }, [map, onSelect])
+  }, [map, onSelect, minimumPointZoom])
   useEffect(() => {
-    if (!map) return
-    const colors = globeColors(isDark)
-    map.setPaintProperty('ocean', 'background-color', colors.ocean)
-    map.setPaintProperty('land', 'fill-color', colors.land)
-    map.setPaintProperty('boundaries', 'line-color', colors.boundary)
-    map.setPaintProperty('ground', 'line-color', colors.route)
-    map.setPaintProperty('flights', 'line-color', colors.route)
-    map.setPaintProperty('points', 'circle-color', colors.point)
-    map.setPaintProperty('highlight', 'circle-color', colors.selected)
-    map.setPaintProperty('highlight', 'circle-stroke-color', colors.ocean)
+    if (!map || appliedDark.current === isDark) return
+    appliedDark.current = isDark
+    // Replaying the journey after style.load preserves routes, markers and camera.
+    map.setStyle(globeStyleUrl(isDark), { diff: false })
   }, [map, isDark])
 
   return <>
@@ -245,7 +228,7 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
         <button className="map-zoom-step" type="button" aria-label={t.zoomIn} title={t.zoomIn} onClick={() => map.zoomIn()}><Icon name="plus" /></button>
         <button className="map-zoom-step" type="button" aria-label={t.zoomOut} title={t.zoomOut} onClick={() => map.zoomOut()}><Icon name="minus" /></button>
       </div>
-      <a className="globe-credit" href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer">Natural Earth</a>
+      <span className="globe-credit"><a href="https://openfreemap.org/" target="_blank" rel="noreferrer">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer">© OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a></span>
     </>}
   </>
 }

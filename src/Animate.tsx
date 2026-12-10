@@ -1,63 +1,63 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TimelineDataset } from './timelineIndex'
 import { selectTimelineRange } from './timelineIndex'
-import { attachedCamera, automaticFollowWindow, followCamera, playbackTiming, preparePlayback, samplePlayback } from './journeyPlayback'
+import { automaticFollowWindow, playbackTiming, preparePlayback, samplePlayback } from './journeyPlayback'
 import { buildRouteSegments } from './routes'
 import { locales, translations, type Language } from './i18n'
 import { formatDistance, formatPlaybackDate, type DistanceUnits } from './formatting'
 import { useSlidingIndicator } from './useSlidingIndicator'
-import { useMobileLayout } from './useMobileLayout'
 import Icon from './Icon'
 import VideoExportDialog from './VideoExportDialog'
 import type { VideoFormat } from './videoCamera'
 import './Animate.css'
 
-const ignoreSelection = () => {}
 // Leaflet needs a browser. Keep it out of tab-module imports used by Node tests.
-const TimelineMap = lazy(() => import('./TimelineMap'))
+const AnimateMap = lazy(() => import('./AnimateMap'))
 const copy = {
-  en: { title: 'Animate', draft: 'WORK IN PROGRESS', period: 'Period', length: 'Video length', format: 'Format', landscape: 'Landscape', portrait: 'Portrait', square: 'Square', appearance: 'On the video', heading: 'Title & date', distance: 'Distance', preview: 'Preview', export: 'Export video', note: 'Map style and zoom may differ slightly between preview and export.', camera: 'Camera', window: 'Camera window', auto: 'Auto', custom: 'Custom', hardAttach: 'Hard attach', dailyZoom: 'Daily distance', zoom: 'Zoom', fixed: 'Fixed', further: 'Further away', closer: 'Closer', before: 'Days passed', after: 'Days ahead', overview: 'Overview', follow: 'Follow', play: 'Play', pause: 'Pause', restart: 'Replay', seek: 'Playback position', noPoints: 'No recorded points in this period.', reset: 'Use selected period', seconds: 'seconds' },
-  nb: { title: 'Animer', draft: 'WORK IN PROGRESS', period: 'Periode', length: 'Videolengde', format: 'Format', landscape: 'Liggende', portrait: 'Stående', square: 'Kvadratisk', appearance: 'På videoen', heading: 'Tittel og dato', distance: 'Distanse', preview: 'Forhåndsvisning', export: 'Eksporter video', note: 'Kartstil og zoomnivå kan avvike litt mellom forhåndsvisning og eksport.', camera: 'Kamera', window: 'Kameravindu', auto: 'Auto', custom: 'Egendefinert', hardAttach: 'Hard attach', dailyZoom: 'Dagsdistanse', zoom: 'Zoom', fixed: 'Fast', further: 'Lenger unna', closer: 'Nærmere', before: 'Foregående dager', after: 'Dager etter', overview: 'Oversikt', follow: 'Følg', play: 'Spill av', pause: 'Pause', restart: 'Spill igjen', seek: 'Avspillingsposisjon', noPoints: 'Ingen registrerte punkter i denne perioden.', reset: 'Bruk valgt periode', seconds: 'sekunder' },
+  en: { title: 'Animate', draft: 'WORK IN PROGRESS', period: 'Period', mapView: 'Map view', map: 'Map', globe: 'Globe', length: 'Video length', format: 'Format', landscape: 'Landscape', portrait: 'Portrait', square: 'Square', appearance: 'On the video', heading: 'Title & date', distance: 'Distance', preview: 'Preview', export: 'Export video', note: 'Map style and zoom may differ slightly between preview and export.', camera: 'Camera', window: 'Camera window', auto: 'Auto', custom: 'Custom', hardAttach: 'Hard attach', dailyZoom: 'Window', zoom: 'Zoom', fixed: 'Fixed', further: 'Further away', closer: 'Closer', before: 'Look back', after: 'Look ahead', timeUnit: 'Time unit', hours: 'Hours', days: 'Days', flightLead: 'Flights: hours before departure', overview: 'Overview', follow: 'Follow', play: 'Play', pause: 'Pause', restart: 'Replay', seek: 'Playback position', noPoints: 'No recorded points in this period.', reset: 'Use selected period', seconds: 'seconds' },
+  nb: { title: 'Animer', draft: 'WORK IN PROGRESS', period: 'Periode', mapView: 'Kartvisning', map: 'Kart', globe: 'Klode', length: 'Videolengde', format: 'Format', landscape: 'Liggende', portrait: 'Stående', square: 'Kvadratisk', appearance: 'På videoen', heading: 'Tittel og dato', distance: 'Distanse', preview: 'Forhåndsvisning', export: 'Eksporter video', note: 'Kartstil og zoomnivå kan avvike litt mellom forhåndsvisning og eksport.', camera: 'Kamera', window: 'Kameravindu', auto: 'Auto', custom: 'Egendefinert', hardAttach: 'Hard attach', dailyZoom: 'Vindu', zoom: 'Zoom', fixed: 'Fast', further: 'Lenger unna', closer: 'Nærmere', before: 'Se tilbake', after: 'Se framover', timeUnit: 'Tidsenhet', hours: 'Timer', days: 'Dager', flightLead: 'Fly: timer før avgang', overview: 'Oversikt', follow: 'Følg', play: 'Spill av', pause: 'Pause', restart: 'Spill igjen', seek: 'Avspillingsposisjon', noPoints: 'Ingen registrerte punkter i denne perioden.', reset: 'Bruk valgt periode', seconds: 'sekunder' },
 }
 
 function Choice({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string; icon?: 'map' | 'globe' }[]; onChange: (value: string) => void }) {
   const indicator = useSlidingIndicator<HTMLDivElement>(value)
-  return <div className="animate-field"><span>{label}</span><div ref={indicator} className="animate-choice sliding-indicator" role="group" aria-label={label}>
+  return <div className="animate-field"><span>{label}</span><div ref={indicator} className="animate-choice sliding-indicator" role="group" data-options={options.length} aria-label={label}>
     {options.map(option => <button key={option.value} type="button" aria-pressed={value === option.value} onClick={() => onChange(option.value)}>{option.icon && <Icon name={option.icon} />}{option.label}</button>)}
   </div></div>
 }
 
-function CameraDaysField({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
+function CameraTimeField({ label, value, max = 17520, onChange }: { label: string; value: number; max?: number; onChange: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
   const commit = (raw: string) => {
-    const next = Math.max(0, Math.min(730, Math.trunc(Number(raw))))
-    if (!Number.isFinite(next)) return
-    setDraft(String(next)); onChange(next)
+    const next = Math.max(0, Math.min(max, Number(raw.replace(',', '.'))))
+    if (Number.isFinite(next)) onChange(next)
   }
-  return <label>{label}<input type="text" inputMode="numeric" pattern="[0-9]*" value={draft ?? String(value)} onFocus={event => event.target.select()} onChange={event => {
-    if (!/^\d*$/.test(event.target.value)) return
-    if (event.target.value === '') setDraft('')
-    else commit(event.target.value)
+  return <label>{label}<input type="text" inputMode="decimal" value={draft ?? String(Number(value.toFixed(6)))} onFocus={event => event.target.select()} onChange={event => {
+    const raw = event.target.value
+    if (!/^\d*[.,]?\d*$/.test(raw)) return
+    setDraft(raw)
+    if (raw && raw !== '.' && raw !== ',') commit(raw)
   }} onBlur={event => { commit(event.currentTarget.value); setDraft(null) }} /></label>
 }
 
 export default function Animate({ dataset, initialFrom, initialTo, language, isDark, distanceUnits, settings, trip }: {
   dataset: TimelineDataset; initialFrom: string; initialTo: string; language: Language; isDark: boolean; distanceUnits: DistanceUnits; settings: ReactNode; trip?: { name: string; from: string; to: string }
 }) {
-  const mobile = useMobileLayout()
   const c = copy[language]
   const t = translations[language]
   const [from, setFrom] = useState(initialFrom)
   const [to, setTo] = useState(initialTo)
   const [duration, setDuration] = useState('60')
   const [format, setFormat] = useState('landscape')
+  const [mapView, setMapView] = useState<'map' | 'globe'>('map')
   const [camera, setCamera] = useState('overview')
   const [windowMode, setWindowMode] = useState('auto')
-  const [attachZoomMode, setAttachZoomMode] = useState('daily')
+  const [attachZoomMode, setAttachZoomMode] = useState('window')
   const [fixedZoom, setFixedZoom] = useState(10)
-  const activeFixedZoom = windowMode === 'attach' && attachZoomMode === 'fixed' ? fixedZoom : undefined
-  const [customBefore, setCustomBefore] = useState(10)
-  const [customAfter, setCustomAfter] = useState(3)
+  const activeFixedZoom = camera === 'attach' && attachZoomMode === 'fixed' ? fixedZoom : undefined
+  const [customBefore, setCustomBefore] = useState(72)
+  const [customAfter, setCustomAfter] = useState(24)
+  const [windowUnit, setWindowUnit] = useState('days')
+  const [flightLeadHours, setFlightLeadHours] = useState(3)
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
   const progressRef = useRef(0)
@@ -70,17 +70,13 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
   const journey = useMemo(() => preparePlayback(route.segments), [route])
   const timing = playbackTiming(progress, Number(duration))
   const journeyProgress = timing.journeyProgress
-  const frame = useMemo(() => samplePlayback(journey, journeyProgress), [journey, journeyProgress])
-  const chunk = frame?.chunk ?? 0
-  const completed = useMemo(() => journey.chunks.slice(0, chunk), [journey, chunk])
+  const frame = useMemo(() => samplePlayback(journey, journeyProgress, mapView === 'globe'), [journey, journeyProgress, mapView])
   const periodDays = Math.max(1, (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1)
-  const autoWindow = useMemo(() => automaticFollowWindow(periodDays), [periodDays])
-  const cameraOptions = useMemo(() => ({ ...(windowMode === 'auto' ? autoWindow : { beforeDays: customBefore, afterDays: customAfter, exact: true }),
-    playbackSeconds: Math.max(1, Number(duration) - 2), anticipationSeconds: windowMode === 'custom' ? 0 : periodDays > 7 ? 2 : .6 }), [windowMode, autoWindow, customBefore, customAfter, duration, periodDays])
-  const cameraFrame = useMemo(() => camera === 'follow' && windowMode !== 'attach' ? followCamera(journey, journeyProgress, cameraOptions) : undefined, [journey, journeyProgress, camera, cameraOptions, windowMode])
-  const attachedFrame = useMemo(() => camera === 'follow' && windowMode === 'attach' ? attachedCamera(journey, journeyProgress) : undefined, [journey, journeyProgress, camera, windowMode])
-  const transitionSeconds = Math.max(.18, Math.min(.55, Number(duration) * (cameraOptions.beforeDays + cameraOptions.afterDays) / periodDays * .25))
-  const playback = useMemo(() => frame ? { point: frame.point, tail: frame.tail, camera: cameraFrame, ending: timing.ending, outroProgress: timing.outroProgress, playing, transitionSeconds, hardAttach: windowMode === 'attach', attached: attachedFrame, fixedZoom: activeFixedZoom, follow: camera === 'follow' } : undefined, [frame, camera, cameraFrame, transitionSeconds, windowMode, attachedFrame, activeFixedZoom, timing.ending, timing.outroProgress, playing])
+  const autoWindow = useMemo(() => automaticFollowWindow(periodDays, Number(duration) - 2), [periodDays, duration])
+  const cameraOptions = useMemo(() => ({ ...(windowMode === 'auto' ? autoWindow : { beforeDays: customBefore / 24, afterDays: customAfter / 24, exact: true, flightLeadHours }),
+    playbackSeconds: Math.max(1, Number(duration) - 2), anticipationSeconds: 1 }), [windowMode, autoWindow, customBefore, customAfter, duration, flightLeadHours])
+  const videoOptions = useMemo(() => ({ duration: Number(duration), camera, windowMode, cameraWindow: cameraOptions, fixedZoom: activeFixedZoom, mapView }), [duration, camera, windowMode, cameraOptions, activeFixedZoom, mapView])
+  const timeDivisor = windowUnit === 'days' ? 24 : 1
   function resetPlayback() {
     progressRef.current = 0
     setProgress(0)
@@ -135,16 +131,22 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
         <button type="button" className="animate-reset" onClick={() => { resetPlayback(); setFrom(initialFrom); setTo(initialTo) }}>{c.reset}</button>
         <div className="animate-divider" />
         <Choice label={c.length} value={duration} onChange={setDuration} options={['30', '60', '120'].map(value => ({ value, label: `${value} s` }))} />
-        <Choice label={c.camera} value={camera} onChange={setCamera} options={[{ value: 'overview', label: c.overview }, { value: 'follow', label: c.follow }]} />
-        {camera === 'follow' && <div className="animate-camera-window">
-          <Choice label={c.window} value={windowMode} onChange={value => { if (value === 'custom') { setCustomBefore(autoWindow.beforeDays); setCustomAfter(autoWindow.afterDays) } setWindowMode(value) }} options={[{ value: 'auto', label: c.auto }, { value: 'custom', label: c.custom }, { value: 'attach', label: c.hardAttach }]} />
-          {windowMode === 'custom' ? <div className="animate-dates animate-window-inputs">
-            <CameraDaysField label={c.before} value={customBefore} onChange={setCustomBefore} />
-            <CameraDaysField label={c.after} value={customAfter} onChange={setCustomAfter} />
-          </div> : windowMode === 'attach' ? <div className="animate-attach-zoom">
-            <Choice label={c.zoom} value={attachZoomMode} onChange={setAttachZoomMode} options={[{ value: 'daily', label: c.dailyZoom }, { value: 'fixed', label: c.fixed }]} />
-            {attachZoomMode === 'fixed' && <label className="animate-zoom-slider"><span>{c.zoom}<output>{fixedZoom.toFixed(1)}</output></span><input type="range" min="3" max="16" step="0.1" value={fixedZoom} aria-label={`${c.hardAttach} ${c.zoom}`} onChange={event => setFixedZoom(Number(event.target.value))} /><span className="animate-zoom-scale"><span>{c.further}</span><span>{c.closer}</span></span></label>}
-          </div> : <div className="animate-camera-summary">{c.before}: {autoWindow.beforeDays} · {c.after}: {autoWindow.afterDays}</div>}
+        <Choice label={c.mapView} value={mapView} onChange={value => { setPlaying(false); setMapView(value as 'map' | 'globe') }} options={[{ value: 'map', label: c.map, icon: 'map' }, { value: 'globe', label: c.globe, icon: 'globe' }]} />
+        <Choice label={c.camera} value={camera} onChange={setCamera} options={[{ value: 'overview', label: c.overview }, { value: 'follow', label: c.follow }, { value: 'attach', label: c.hardAttach }]} />
+        {camera === 'attach' && <div className="animate-attach-zoom">
+          <Choice label={c.zoom} value={attachZoomMode} onChange={setAttachZoomMode} options={[{ value: 'window', label: c.dailyZoom }, { value: 'fixed', label: c.fixed }]} />
+          {attachZoomMode === 'fixed' && <label className="animate-zoom-slider"><span>{c.zoom}<output>{fixedZoom.toFixed(1)}</output></span><input type="range" min="3" max="16" step="0.1" value={fixedZoom} aria-label={`${c.hardAttach} ${c.zoom}`} onChange={event => setFixedZoom(Number(event.target.value))} /><span className="animate-zoom-scale"><span>{c.further}</span><span>{c.closer}</span></span></label>}
+        </div>}
+        {camera !== 'overview' && activeFixedZoom === undefined && <div className="animate-camera-window">
+          <Choice label={c.window} value={windowMode} onChange={setWindowMode} options={[{ value: 'auto', label: c.auto }, { value: 'custom', label: c.custom }]} />
+          {windowMode === 'custom' ? <>
+            <Choice label={c.timeUnit} value={windowUnit} onChange={setWindowUnit} options={[{ value: 'hours', label: c.hours }, { value: 'days', label: c.days }]} />
+            <div className="animate-dates animate-window-inputs">
+              <CameraTimeField key={`before-${windowUnit}`} label={c.before} value={customBefore / timeDivisor} max={17520 / timeDivisor} onChange={value => setCustomBefore(value * timeDivisor)} />
+              <CameraTimeField key={`after-${windowUnit}`} label={c.after} value={customAfter / timeDivisor} max={17520 / timeDivisor} onChange={value => setCustomAfter(value * timeDivisor)} />
+            </div>
+            <div className="animate-dates animate-flight-window"><CameraTimeField label={c.flightLead} value={flightLeadHours} max={720} onChange={setFlightLeadHours} /></div>
+          </> : <div className="animate-camera-summary">{c.before}: {autoWindow.beforeDays} · {c.after}: {autoWindow.afterDays} {c.days.toLowerCase()}</div>}
         </div>}
         <Choice label={c.format} value={format} onChange={value => { setPlaying(false); setFormat(value) }} options={[{ value: 'landscape', label: '16:9' }, { value: 'portrait', label: '9:16' }, { value: 'square', label: '1:1' }]} />
         <div className="animate-divider" />
@@ -155,8 +157,8 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
       </aside>
       <div className="animate-preview-panel">
         <div className="animate-preview-heading"><h2>{c.preview}</h2><span>{c[format as 'landscape' | 'portrait' | 'square']} · {duration} {c.seconds}</span></div>
-        <div className="animate-stage"><div className="animate-video" data-format={format} data-map-view="map">
-          {points.length > 0 ? <Suspense fallback={null}><TimelineMap embedded key={`${format}-${mobile}`} points={points} routeSegments={frame ? completed : route.segments} playback={playback} selectedPointId={null} language={language} isDark={isDark} onSelect={ignoreSelection} /></Suspense> : <div className="animate-empty"><Icon name="route" />{c.noPoints}</div>}
+        <div className="animate-stage"><div className="animate-video" data-format={format} data-map-view={mapView}>
+          {points.length > 0 ? <Suspense fallback={null}><AnimateMap journey={journey} points={points} options={videoOptions} seconds={progress * Number(duration)} dark={isDark} language={language} /></Suspense> : <div className="animate-empty"><Icon name="route" />{c.noPoints}</div>}
           {showHeading && <div className="animate-video-title">{tripTitle && <strong>{tripTitle}</strong>}<small title={periodLabel}>{progress > 0 && frame ? currentDate : periodLabel}</small></div>}
           {showDistance && points.length > 0 && <div className="animate-video-distance"><Icon name="route" /><strong>{distance}</strong></div>}
         </div></div>
@@ -169,5 +171,5 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
         <p className="animate-note">{c.note}</p>
       </div>
     </div>
-  </div>{exportOpen && <VideoExportDialog journey={journey} format={format as VideoFormat} filename={`Timeline-${from}_${to}`} options={{ duration: Number(duration), camera, windowMode, cameraWindow: cameraOptions, fixedZoom: activeFixedZoom, dark: isDark, title: tripTitle, showHeading, showDistance, periodDays, language, units: distanceUnits }} onClose={() => setExportOpen(false)} />}</section>
+  </div>{exportOpen && <VideoExportDialog journey={journey} format={format as VideoFormat} filename={`Timeline-${from}_${to}`} options={{ ...videoOptions, dark: isDark, title: tripTitle, showHeading, showDistance, periodDays, language, units: distanceUnits }} onClose={() => setExportOpen(false)} />}</section>
 }

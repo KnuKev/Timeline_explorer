@@ -6,9 +6,12 @@
 
 | File | View |
 | --- | --- |
-| `timeline-map.png` | Map overview of the demo journey |
-| `statistics.png` | Travel statistics and charts |
+| `timeline-map1.png` | Flat map preview at the top of the README |
+| `timeline-map.png` | Globe view under Interactive Map View |
+| `statistics1.png`, `statistics2.png` | Travel statistics and charts |
 | `trips.png` | Trips overview with minimum nights and home area controls |
+| `places.png`, `place-points.png` | Place rankings and recorded points |
+| `animate.png` | Animation preview with map, camera and export controls |
 
 Keeping these filenames updates the existing README images automatically after you commit and push them. Aim for less than 1 MB per image when practical.
 

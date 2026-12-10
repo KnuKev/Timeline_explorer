@@ -447,14 +447,25 @@ function ViewportAndControls({ points, selectedPoint, language, active, boundary
   </div>
 }
 
+function PlaybackCamera({ view }: { view: FollowView }) {
+  const map = useMap()
+  useEffect(() => {
+    map.attributionControl.setPrefix(false)
+    map.invalidateSize({ pan: false, animate: false })
+    const center = map.unproject(L.point(view.x * 256, view.y * 256), 0)
+    map.setView(center, view.zoom, { animate: false })
+  }, [map, view])
+  return null
+}
+
 function PlaybackHead({ playback, points, isDark }: { playback: JourneyPlayback; points: TimelinePoint[]; isDark: boolean }) {
   const map = useMap()
   const tail = useMemo(() => [playback.tail], [playback.tail])
   useEffect(() => {
-    if (playback.follow || !points.length) return
+    if (playback.view || playback.follow || !points.length) return
     const bounds = L.latLngBounds(points.map(point => [point.lat, longitudeNear(point.lng, points[0]!.lng)] as [number, number]))
     map.fitBounds(bounds, { ...mapPadding(map, true), maxZoom: 15, animate: false })
-  }, [map, playback.follow, points])
+  }, [map, playback.follow, playback.view, points])
   const planned = useRef<FollowView | null>(null)
   const motion = useRef({ lastAt: -Infinity, zoomInAt: 0 })
   useEffect(() => {
@@ -581,7 +592,7 @@ const MapContents = memo(function MapContents(props: Props) {
     return () => { map.off('moveend', update) }
   }, [active, map])
   return <>
-    <ViewportAndControls embedded={embedded} points={points} selectedPoint={selected} language={language} active={active} boundary={boundary} countryBoundary={countryBoundary} selectionKey={props.selectionKey} />
+    {playback?.view ? <PlaybackCamera view={playback.view} /> : <ViewportAndControls embedded={embedded} points={points} selectedPoint={selected} language={language} active={active} boundary={boundary} countryBoundary={countryBoundary} selectionKey={props.selectionKey} />}
     <AreaBoundary boundary={boundary} isDark={isDark} active={active} />
     {!pointsOnly && <RouteLayer continuous={Boolean(playback)} segments={routeSegments} isDark={isDark} active={active} />}
     {playback && <PlaybackHead playback={playback} points={points} isDark={isDark} />}

@@ -13,11 +13,11 @@ test('playback interpolates distance, starts at the first point and finishes at 
   assert.equal(samplePlayback(journey, 1)!.distanceKm, journey.distanceKm)
 })
 
-test('custom days use the current instant and do not extend into automatic lookahead', async () => {
+test('custom days use the current instant when motion anticipation is disabled', async () => {
   const { followCamera } = await import('../src/journeyPlayback.ts')
   const points = Array.from({ length: 11 }, (_, i) => ({ ...point(i * 10), timestamp: new Date(Date.UTC(2025, 0, i + 1)).toISOString() }))
   const journey = preparePlayback([{ id: 'days', points }])
-  const options = { beforeDays: 1, afterDays: 0, exact: true, playbackSeconds: 10, anticipationSeconds: 2 }
+  const options = { beforeDays: 1, afterDays: 0, exact: true, playbackSeconds: 10, anticipationSeconds: 0 }
   const x = (lng: number) => projectLocation(0, lng).x
   const past = followCamera(journey, .41, options)!
   assert(Math.abs(past.west - x(31)) < 1e-9)

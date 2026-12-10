@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { videoBitrate, videoCamera, videoSize } from '../src/videoCamera.ts'
+import { estimatedVideoBytes, videoBitrate, videoCamera, videoSize } from '../src/videoCamera.ts'
 import { preparePlayback } from '../src/journeyPlayback.ts'
 import { projectLocation } from '../src/mapSpatial.ts'
 import type { TimelinePoint } from '../src/timeline.ts'
@@ -17,14 +17,25 @@ test('720p and 1080p preserve all three aspect ratios with even codec dimensions
       assert.equal(width / height, ratio); assert.equal(width % 2, 0); assert.equal(height % 2, 0)
     }
   }
-  assert.equal(videoBitrate(1280, 720), 4_000_000)
-  assert.equal(videoBitrate(1920, 1080), 9_000_000)
-  assert.equal(videoBitrate(1080, 1920), 9_000_000)
+  assert.equal(videoBitrate(1280, 720), 1_000_000)
+  assert.equal(videoBitrate(1920, 1080), 2_000_000)
+  assert.equal(videoBitrate(1080, 1920), 2_000_000)
+})
+test('video size estimates scale with duration and remain compact at all supported dimensions', () => {
+  assert.equal(estimatedVideoBytes(1920, 1080, 60), 15_000_000)
+  assert.equal(estimatedVideoBytes(1280, 720, 60), 7_500_000)
+  for (const resolution of [720, 1080] as const) for (const format of ['landscape', 'portrait', 'square'] as const) {
+    const { width, height } = videoSize(format, resolution)
+    const bytes = estimatedVideoBytes(width, height, 60)
+    assert(bytes > 0 && bytes <= 15_000_000)
+    assert.equal(estimatedVideoBytes(width, height, 120), bytes * 2)
+    assert.equal(estimatedVideoBytes(width, height, 30), bytes / 2)
+  }
 })
 test('all camera modes finish on the same full overview without a last-frame jump', () => {
   for (const size of [videoSize('portrait'), videoSize('landscape')]) {
     let expected
-    for (const [camera, windowMode] of [['overview', 'auto'], ['follow', 'auto'], ['follow', 'attach']]) {
+    for (const [camera, windowMode] of [['overview', 'auto'], ['follow', 'auto'], ['attach', 'auto']]) {
       const sample = videoCamera(journey, { ...base, camera: camera!, windowMode: windowMode! }, size.width, size.height)
       let previous
       for (let i = 0; i <= 900; i++) {
@@ -46,8 +57,8 @@ test('all camera modes finish on the same full overview without a last-frame jum
     }
   }
 })
-test('hard attach keeps the head precisely centered while daily zoom interpolates', () => {
-  const sample = videoCamera(journey, { ...base, windowMode: 'attach' }, 1280, 720)
+test('hard attach keeps the head precisely centered while window zoom interpolates', () => {
+  const sample = videoCamera(journey, { ...base, camera: 'attach' }, 1280, 720)
   for (let i = 0; i < 840; i++) {
     const { view, frame } = sample(i / 30)
     const head = projectLocation(frame.point.lat, frame.point.lng)
@@ -69,7 +80,7 @@ test('portrait overview can fit an intercontinental journey', () => {
 
 test('fixed hard attach zoom stays constant across days and only changes for the outro', () => {
   for (const size of [videoSize('portrait'), videoSize('landscape'), videoSize('square')]) {
-    const sample = videoCamera(journey, { ...base, windowMode: 'attach', fixedZoom: 10 }, size.width, size.height)
+    const sample = videoCamera(journey, { ...base, camera: 'attach', fixedZoom: 10 }, size.width, size.height)
     for (let i = 0; i < 840; i++) {
       const { view, frame } = sample(i / 30)
       assert.equal(view.zoom, 10)
@@ -96,6 +107,45 @@ test('portrait follow keeps the head visible during fast trips and zero-ahead cu
       const scale = 256 * 2 ** view.zoom
       assert(Math.abs(head.x + Math.round(view.x - head.x) - view.x) * scale <= 720 * .45)
       assert(Math.abs(head.y - view.y) * scale <= 1280 * .40)
+    }
+  }
+})
+
+test('globe playback follows the flight arc while flat playback keeps its Mercator path', () => {
+  const flight = preparePlayback([{ id: 'pacific', transport: 'flight', points: [
+    { ...points[0]!, lat: 33.94, lng: -118.41 },
+    { ...points[1]!, lat: 35.55, lng: 139.78 },
+  ] }])
+  const flat = videoCamera(flight, { ...base, camera: 'overview' }, 1280, 720)(14)
+  const globe = videoCamera(flight, { ...base, mapView: 'globe', camera: 'attach' }, 1280, 720)(14)
+  assert(globe.frame.point.lat > 45)
+  assert(flat.frame.point.lat < 36)
+  assert.deepEqual(globe.frame.tail.points.at(-1), globe.frame.point)
+  const head = projectLocation(globe.frame.point.lat, globe.frame.point.lng)
+  assert(Math.abs(globe.view.x + Math.round(head.x - globe.view.x) - head.x) < 1e-10)
+  assert(Math.abs(globe.view.y - head.y) < 1e-10)
+  assert.equal(globe.frame.distanceKm, flat.frame.distanceKm)
+})
+
+test('globe camera fits the disc in every format and returns to the same overview', () => {
+  const world = preparePlayback([{ id: 'world', transport: 'flight', points: [
+    { ...points[0]!, lat: -55, lng: -150 }, { ...points[1]!, lat: 70, lng: 25 },
+    { ...points[2]!, lat: 30, lng: 150 },
+  ] }])
+  for (const format of ['landscape', 'portrait', 'square'] as const) {
+    const { width, height } = videoSize(format)
+    const overview = videoCamera(world, { ...base, camera: 'overview', mapView: 'globe' }, width, height)(0).view
+    assert(overview.zoom >= 1 + Math.log2(Math.min(width * .8, height * .68) / 250))
+    for (const camera of ['follow', 'attach']) {
+      const sample = videoCamera(world, { ...base, mapView: 'globe', camera }, width, height)
+      for (let i = 0; i <= 900; i++) {
+        const { view } = sample(i / 30)
+        assert(Object.values(view).every(Number.isFinite))
+        if (i === 900) {
+          assert(Math.abs(view.x + Math.round(overview.x - view.x) - overview.x) < 1e-10)
+          assert.equal(view.y, overview.y); assert.equal(view.zoom, overview.zoom)
+        }
+      }
     }
   }
 })

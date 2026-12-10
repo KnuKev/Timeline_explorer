@@ -171,9 +171,10 @@ function App() {
     return places?.find(place => place.key === placeScope.key)
   }, [placeScope, placeViewEnabled, selectedPlaces, selectedAreas])
   const isCityView = !tripScope && placeViewEnabled && Boolean(placeScope && placeScope.kind !== 'country')
-  const showingGlobe = !isCityView && mapView === 'globe'
+  const globeUnavailableForPlace = isCityView && placeScope?.kind === 'city'
+  const showingGlobe = !globeUnavailableForPlace && mapView === 'globe'
   const [cityLayer, setCityLayer] = useState<'points' | 'heatmap'>('points')
-  const cityLayerSwitch = useSlidingIndicator<HTMLDivElement>(activeTab === 'map' && isCityView ? cityLayer : 'hidden')
+  const cityLayerSwitch = useSlidingIndicator<HTMLDivElement>(activeTab === 'map' && isCityView && !showingGlobe ? cityLayer : 'hidden')
   const mapPoints = useMemo(() => {
     const ids = tripScope ? tripScope.mapPointIds ?? tripScope.pointIds : scopedPlace?.pointIds
     const selection = !ids ? placeViewEnabled && placeScope ? [] : visiblePoints
@@ -182,7 +183,7 @@ function App() {
   }, [tripScope, scopedPlace, placeScope, placeViewEnabled, pointsById, visiblePoints, pendingPointIds])
   // Refitting follows changes of selection, not edits to the points inside it.
   const mapSelectionKey = JSON.stringify([mapFileRevision, dateMode, selectedDate, fromDate, toDate, tripScope?.id, placeViewEnabled, placeScope?.kind, placeScope?.key, placeYear, showSuspectPoints])
-  const showingCityHeat = isCityView && cityLayer === 'heatmap'
+  const showingCityHeat = isCityView && !showingGlobe && cityLayer === 'heatmap'
   const heatCells = useMemo(() => showingCityHeat && scopedPlace ? buildCityHeatCells(mapPoints, scopedPlace.dates) : undefined,
     [showingCityHeat, mapPoints, scopedPlace])
   const places = placeMode === 'countries' ? selectedPlaces?.countries ?? [] : placeMode === 'areas' ? selectedAreas ?? [] : selectedPlaces?.cities ?? []
@@ -350,7 +351,7 @@ function App() {
   ))
 
   const settingsMenu = <SettingsMenu language={language} distanceUnits={distanceUnits} isDark={isDark}
-          mapView={activeTab === 'map' && isCityView ? 'map' : mapView} globeDisabled={activeTab === 'map' && isCityView} onMapViewChange={changeMapView}
+          mapView={activeTab === 'map' && globeUnavailableForPlace ? 'map' : mapView} globeDisabled={activeTab === 'map' && globeUnavailableForPlace} onMapViewChange={changeMapView}
           onLanguageChange={setLanguage} onDistanceUnitsChange={setDistanceUnits}
           onToggleTheme={() => setIsDark(current => !current)} onMerge={() => setFileDialog('merge')} onExport={() => setFileDialog('export')} />
   const reportSettings = <div className="report-settings">{settingsMenu}</div>
@@ -613,13 +614,13 @@ function App() {
 
         <section className="map-area" data-map-view={showingGlobe ? 'globe' : 'map'} aria-label={t.mapLabel}>
           {showingGlobe ? <Suspense fallback={<p className="globe-status" role="status">{t.loadingGlobe}</p>}>
-            <TimelineGlobe selectionKey={mapSelectionKey} active={activeTab === 'map'} points={mapPoints} routeSegments={route.segments} selectedPoint={selectedPoint}
+            <TimelineGlobe boundary={placeViewEnabled ? scopedPlace?.boundary : undefined} countryBoundary={placeScope?.kind === 'country'} pointsOnly={isCityView} selectionKey={mapSelectionKey} active={activeTab === 'map'} points={mapPoints} routeSegments={route.segments} selectedPoint={selectedPoint}
               isDark={isDark} language={language} onSelect={setSelectedPointId} onUnavailable={globeUnavailable} />
           </Suspense> : <TimelineMap selectionKey={mapSelectionKey} points={mapPoints} routeSegments={route.segments} pointsOnly={isCityView} heatCells={heatCells} boundary={placeViewEnabled ? scopedPlace?.boundary : undefined} countryBoundary={placeScope?.kind === 'country'}
             selectedPointId={selectedPointId} isDark={isDark} language={language} onSelect={setSelectedPointId} active={activeTab === 'map'} />}
           {globeError && <p className="globe-status" role="status">{t.globeUnavailable}</p>}
 
-          {isCityView ? <div className="map-bottom-overlay city-map-overlay">
+          {isCityView && !showingGlobe ? <div className="map-bottom-overlay city-map-overlay">
             <div ref={cityLayerSwitch} className="report-switch sliding-indicator city-layer-switch" role="group" aria-label={t.cityMapLayer}>
               <button type="button" aria-pressed={cityLayer === 'points'} onClick={() => setCityLayer('points')}>{t.cityMapPoints}</button>
               <button type="button" aria-pressed={cityLayer === 'heatmap'} onClick={() => setCityLayer('heatmap')}>{t.cityHeatmap}</button>
@@ -629,7 +630,7 @@ function App() {
             </div>}
           </div> : <div className="map-bottom-overlay">
             <div className="map-legend">
-              <span className="legend-item"><span className="legend-line" style={{ background: mapColors.route }} />{t.route}</span>
+              {!isCityView && <span className="legend-item"><span className="legend-line" style={{ background: mapColors.route }} />{t.route}</span>}
               {hasFlights && <span className="legend-item" title={t.flightRouteHint}><span className="legend-line flight" style={{ borderColor: mapColors.route }} />{t.flightRoute}</span>}
               <span className="legend-item" title={showingGlobe ? undefined : t.zoomHint}><span className="legend-dot" style={{ background: mapColors.point }} />{t.positionPoint}</span>
             </div>

@@ -102,3 +102,14 @@
 .video-resolution-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .video-resolution-option[data-selected="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .video-resolution-option small { padding-left: 0; }
+
+.animate-globe { position: absolute; inset: 0; }
+.animate-globe-credit { position: absolute; right: 0; bottom: 0; z-index: 4; padding: 2px 4px; background: var(--map-surface); color: var(--text-secondary); font-size: 8px; }
+.animate-globe-credit a { color: inherit; }
+.animate-map-error { position: absolute; inset: 0; z-index: 4; background: var(--surface); padding: 16px; }
+
+.animate-map-preview { position: absolute; inset: 0; }
+.animate-flight-window { grid-template-columns: 1fr; margin-top: 12px; }
+.animate-choice[data-options="3"] button { padding-inline: 4px; font-size: 11px; white-space: nowrap; }
+
+.video-size-estimate { margin: 0; color: var(--text-secondary); font-size: 12px; }

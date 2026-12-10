@@ -3,8 +3,11 @@ import type { PlaybackJourney } from './journeyPlayback'
 import { createVideoRenderer, validateExportTiles, type VideoOptions } from './videoRenderer'
 import { videoBitrate } from './videoCamera'
 
+const encodingHints = { latencyMode: 'quality', contentHint: 'detail' } as const
+const encodingQuality = (width: number, height: number) => new Quality({ bitrate: videoBitrate(width, height), bitrateMode: 'variable' })
+
 export async function supportedVideoFormat(width: number, height: number) {
-  const options = { width, height, frameRate: 30, quality: new Quality({ bitrate: videoBitrate(width, height) }) }
+  const options = { width, height, frameRate: 30, quality: encodingQuality(width, height), ...encodingHints }
   if (await canEncodeVideo('avc', options)) return 'mp4' as const
   if (await canEncodeVideo('vp9', options)) return 'webm' as const
   if (await canEncodeVideo('vp8', options)) return 'webm-vp8' as const
@@ -13,14 +16,14 @@ export async function supportedVideoFormat(width: number, height: number) {
 
 export async function exportJourneyVideo(journey: PlaybackJourney, options: VideoOptions, signal: AbortSignal, onProgress: (progress: number) => void, canvas: HTMLCanvasElement) {
   if (!journey.edges.length) throw new Error('empty')
-  if (options.tiles) validateExportTiles(options.tiles)
+  if (options.tiles && options.mapView !== 'globe') validateExportTiles(options.tiles)
   signal.throwIfAborted()
   const format = await supportedVideoFormat(options.width, options.height)
   const controller = new AbortController()
   const activeSignal = AbortSignal.any([signal, controller.signal])
   const target = new BufferTarget()
   const output = new Output({ target, format: format === 'mp4' ? new Mp4OutputFormat() : new WebMOutputFormat() })
-  const source = new CanvasSource(canvas, { codec: format === 'mp4' ? 'avc' : format === 'webm' ? 'vp9' : 'vp8', quality: new Quality({ bitrate: videoBitrate(options.width, options.height) }), keyFrameInterval: 2 })
+  const source = new CanvasSource(canvas, { codec: format === 'mp4' ? 'avc' : format === 'webm' ? 'vp9' : 'vp8', quality: encodingQuality(options.width, options.height), ...encodingHints, keyFrameInterval: 4 })
   let renderer: ReturnType<typeof createVideoRenderer> | undefined
   let finished = false
   try {

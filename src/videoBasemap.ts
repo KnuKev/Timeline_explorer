@@ -1,31 +1,69 @@
-import { Map, setWorkerUrl } from 'maplibre-gl'
+import { Map, setWorkerUrl, type GeoJSONSource } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FollowView } from './journeyPlayback'
+import type { RouteSegment } from './routes'
+import type { TimelinePoint } from './timeline'
+import type { Language } from './i18n'
+import { globePoints, globeRoutes } from './globeGeometry'
+import { applyDarkGlobeColors, applyGlobeLabels, globeStyleUrl } from './globeStyle'
+import { getMapColors } from './mapAppearance'
 
 export const videoMapAttribution = 'OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors'
 
 /** Render just the current viewport, including labels, before encoding each frame. */
-export function createVideoBasemap(width: number, height: number, dark: boolean, signal: AbortSignal, pixelRatio = 1) {
+export function createVideoBasemap(width: number, height: number, dark: boolean, signal: AbortSignal, pixelRatio = 1, options: { mapView?: 'map' | 'globe'; language?: Language; container?: HTMLDivElement } = {}) {
   setWorkerUrl(workerUrl)
-  const container = document.createElement('div')
-  Object.assign(container.style, { position: 'fixed', left: '-20000px', top: '0', width: `${width}px`, height: `${height}px`, pointerEvents: 'none' })
-  document.body.append(container)
+  const container = options.container ?? document.createElement('div')
+  if (!options.container) {
+    Object.assign(container.style, { position: 'fixed', left: '-20000px', top: '0', width: `${width}px`, height: `${height}px`, pointerEvents: 'none' })
+    document.body.append(container)
+  }
   let map: Map
   try {
-    map = new Map({ container, style: `https://tiles.openfreemap.org/styles/${dark ? 'dark' : 'liberty'}`, interactive: false, attributionControl: false, pixelRatio, fadeDuration: 0, minZoom: -5, canvasContextAttributes: { preserveDrawingBuffer: true }, refreshExpiredTiles: false,
+    map = new Map({ container, style: globeStyleUrl(dark), interactive: false, attributionControl: false, pixelRatio, fadeDuration: 0, minZoom: -5, canvasContextAttributes: { preserveDrawingBuffer: true }, refreshExpiredTiles: false,
       // Allow the full world to fit a portrait frame without forcing a closer zoom.
       transformConstrain: (center, zoom) => ({ center, zoom }),
     })
-  } catch { container.remove(); throw new Error('tiles-webgl') }
+  } catch { if (!options.container) container.remove(); throw new Error('tiles-webgl') }
   let failure = false
   map.on('error', () => { failure = true })
+  let ready = false
+  map.on('style.load', () => {
+    if (options.mapView === 'globe') {
+      map.setProjection({ type: 'globe' }); map.setSky({ 'atmosphere-blend': 0 })
+      if (dark) applyDarkGlobeColors(map)
+      applyGlobeLabels(map, options.language ?? 'en')
+      const colors = getMapColors(dark)
+      const empty = { type: 'FeatureCollection' as const, features: [] }
+      for (const id of ['animation-routes', 'animation-tail', 'animation-head']) map.addSource(id, { type: 'geojson', data: empty })
+      for (const source of ['animation-routes', 'animation-tail']) {
+        map.addLayer({ id: `${source}-border`, source, type: 'line', filter: ['==', ['get', 'flight'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': colors.border, 'line-width': 5, 'line-opacity': .8 } })
+        map.addLayer({ id: `${source}-ground`, source, type: 'line', filter: ['==', ['get', 'flight'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': colors.route, 'line-width': 3 } })
+        map.addLayer({ id: `${source}-flights`, source, type: 'line', filter: ['==', ['get', 'flight'], true], paint: { 'line-color': colors.route, 'line-width': 3, 'line-dasharray': [2, 2] } })
+      }
+      map.addLayer({ id: 'animation-head', source: 'animation-head', type: 'circle', paint: { 'circle-color': colors.route, 'circle-radius': 8, 'circle-stroke-width': 3, 'circle-stroke-color': colors.border } })
+    }
+    ready = true
+  })
   let last: FollowView | undefined
+  let disposed = false
+  let completedCount = -1
   return {
-    async draw(view: FollowView) {
+    async draw(view: FollowView, playback?: { routes: RouteSegment[]; point: TimelinePoint }) {
       signal.throwIfAborted()
       if (failure) throw new Error('tiles-load')
-      if (!last || view.x !== last.x || view.y !== last.y || view.zoom !== last.zoom) {
+      if (!ready) {
+        await new Promise<void>((resolve, reject) => {
+          const finish = (error?: Error) => { clearTimeout(timer); map.off('style.load', loaded); signal.removeEventListener('abort', aborted); if (error) reject(error); else resolve() }
+          const loaded = () => finish()
+          const aborted = () => finish(new DOMException('Aborted', 'AbortError'))
+          const timer = setTimeout(() => finish(new Error('tiles-timeout')), 30000)
+          map.once('style.load', loaded); signal.addEventListener('abort', aborted, { once: true })
+        })
+      }
+      signal.throwIfAborted()
+      if (!last || view.x !== last.x || view.y !== last.y || view.zoom !== last.zoom || playback) {
         await new Promise<void>((resolve, reject) => {
           const finish = (error?: Error) => {
             clearTimeout(timer); map.off('idle', ready); map.off('error', failed); signal.removeEventListener('abort', aborted)
@@ -36,9 +74,20 @@ export function createVideoBasemap(width: number, height: number, dark: boolean,
           const aborted = () => finish(new DOMException('Aborted', 'AbortError'))
           const timer = setTimeout(() => finish(new Error('tiles-timeout')), 30000)
           map.once('idle', ready); map.once('error', failed); signal.addEventListener('abort', aborted, { once: true })
+          if (playback && options.mapView === 'globe') {
+            const completed = playback.routes.slice(0, -1)
+            if (completedCount !== completed.length) {
+              map.getSource<GeoJSONSource>('animation-routes')!.setData(globeRoutes(completed))
+              completedCount = completed.length
+            }
+            map.getSource<GeoJSONSource>('animation-tail')!.setData(globeRoutes(playback.routes.slice(-1)))
+            map.getSource<GeoJSONSource>('animation-head')!.setData(globePoints([playback.point]))
+          }
           const center: [number, number] = [view.x * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * view.y))) * 180 / Math.PI]
           map.jumpTo({ center, zoom: view.zoom - 1 })
           map.triggerRepaint()
+          // The visible preview follows the live clock; export waits for tiles.
+          if (options.container) finish()
         })
         last = { ...view }
       }
@@ -49,6 +98,6 @@ export function createVideoBasemap(width: number, height: number, dark: boolean,
       const sin = Math.sin(center.lat * Math.PI / 180)
       return { canvas: map.getCanvas(), view: { x: (center.lng + 180) / 360, y: .5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI), zoom: map.getZoom() + 1 } }
     },
-    dispose() { map.remove(); container.remove() },
+    dispose() { if (disposed) return; disposed = true; map.remove(); if (!options.container) container.remove() },
   }
 }

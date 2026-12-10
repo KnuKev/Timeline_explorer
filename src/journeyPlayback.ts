@@ -1,4 +1,5 @@
 import { distanceKm, type TimelinePoint } from './timeline.ts'
+import { globeFlightPoint } from './globeGeometry.ts'
 import { projectLocation } from './mapSpatial.ts'
 import type { RouteSegment } from './routes.ts'
 
@@ -6,8 +7,8 @@ export type AttachedCamera = { distanceKm: number; worldSpan: number }
 const attachedCameraCache = new WeakMap<PlaybackJourney, { day: number; camera: AttachedCamera }>()
 
 export type FollowCamera = { west: number; east: number; north: number; south: number }
-export type JourneyPlayback = { point: TimelinePoint; tail: RouteSegment; follow: boolean; camera?: FollowCamera; transitionSeconds?: number; hardAttach?: boolean; attached?: AttachedCamera; fixedZoom?: number; ending?: boolean; outroProgress?: number; playing?: boolean }
-type Edge = { from: TimelinePoint; to: TimelinePoint; start: number; end: number; chunk: number; index: number; flight: boolean; startWeight: number; endWeight: number; startAt: number; endAt: number }
+export type JourneyPlayback = { point: TimelinePoint; tail: RouteSegment; follow: boolean; view?: FollowView; camera?: FollowCamera; transitionSeconds?: number; hardAttach?: boolean; attached?: AttachedCamera; fixedZoom?: number; ending?: boolean; outroProgress?: number; playing?: boolean }
+type Edge = { from: TimelinePoint; to: TimelinePoint; start: number; end: number; chunk: number; index: number; order: number; flight: boolean; departureAt: number; startWeight: number; endWeight: number; startAt: number; endAt: number }
 export type PlaybackJourney = { chunks: RouteSegment[]; edges: Edge[]; flights: Edge[]; distanceKm: number; weight: number }
 const followCameraCache = new WeakMap<PlaybackJourney, { key: string; bounds: FollowCamera }>()
 
@@ -25,7 +26,7 @@ export function preparePlayback(segments: readonly RouteSegment[]): PlaybackJour
         const from = points[index - 1]!, to = points[index]!
         const length = distanceKm([from, to])
         if (length < .000001) continue
-        edges.push({ from, to, start: distance, end: distance + length, chunk, index, flight: segment.transport === 'flight', startWeight: 0, endWeight: 0, startAt: Date.parse(from.timestamp), endAt: Date.parse(to.timestamp) })
+        edges.push({ from, to, start: distance, end: distance + length, chunk, index, order: edges.length, flight: segment.transport === 'flight', departureAt: Date.parse(segment.points[0]!.timestamp), startWeight: 0, endWeight: 0, startAt: Date.parse(from.timestamp), endAt: Date.parse(to.timestamp) })
         distance += length
       }
     }
@@ -71,21 +72,26 @@ function playbackPosition(journey: PlaybackJourney, progress: number) {
   return { edge, index: low, fraction, point: interpolate(edge.from, edge.to, fraction) }
 }
 
-export function samplePlayback(journey: PlaybackJourney, progress: number) {
+export function samplePlayback(journey: PlaybackJourney, progress: number, globe = false) {
   const position = playbackPosition(journey, progress)
   if (!position) return null
-  const { edge, fraction, point } = position
+  const { edge, fraction } = position
+  let point = position.point
+  if (globe && edge.flight) {
+    const [lng, lat] = globeFlightPoint([edge.from.lng, edge.from.lat], [edge.to.lng, edge.to.lat], fraction)
+    point = { ...point, lng, lat }
+  }
   const chunk = journey.chunks[edge.chunk]!
   return { point, distanceKm: edge.start + (edge.end - edge.start) * fraction, chunk: edge.chunk,
     tail: { ...chunk, points: [...chunk.points.slice(0, edge.index), point] } }
 }
 
-export type FollowWindow = { beforeDays: number; afterDays: number; settleDays?: number; playbackSeconds?: number; anticipationSeconds?: number; exact?: boolean }
+export type FollowWindow = { beforeDays: number; afterDays: number; settleDays?: number; playbackSeconds?: number; anticipationSeconds?: number; flightLeadHours?: number; exact?: boolean }
 
-export function automaticFollowWindow(periodDays: number): FollowWindow {
+export function automaticFollowWindow(periodDays: number, playbackSeconds = 58): FollowWindow {
   const [beforeDays, afterDays] = periodDays <= 7 ? [1, 1] : periodDays <= 31 ? [3, 1]
     : periodDays <= 180 ? [7, 2] : periodDays <= 366 ? [10, 3] : periodDays <= 2192 ? [7, 14] : [90, 30]
-  return { beforeDays, afterDays, settleDays: 2 }
+  return { beforeDays, afterDays, settleDays: 2, flightLeadHours: Math.max(3, periodDays * 24 / Math.max(1, playbackSeconds)) }
 }
 
 /** Calendar window with an optional local focus after two quiet days. */
@@ -94,10 +100,10 @@ export function followCamera(journey: PlaybackJourney, progress: number, options
   if (!current) return
   const day = 86_400_000
   const window = options ?? automaticFollowWindow((journey.edges.at(-1)!.endAt - journey.edges[0]!.startAt) / day)
-  const at = window.exact ? Date.parse(current.point.timestamp) : Math.floor(Date.parse(current.point.timestamp) / day) * day + day / 2
-  const anticipation = window.exact ? 0 : window.anticipationSeconds ?? 0
+  const at = window.exact || window.flightLeadHours !== undefined ? Date.parse(current.point.timestamp) : Math.floor(Date.parse(current.point.timestamp) / day) * day + day / 2
+  const anticipation = window.anticipationSeconds ?? 0
   const videoBucket = anticipation && window.playbackSeconds ? Math.floor(progress * window.playbackSeconds * 4) : 0
-  const key = `${videoBucket}:${anticipation}:${at}:${window.beforeDays}:${window.afterDays}:${window.settleDays ?? 0}:${window.playbackSeconds ?? 0}`
+  const key = `${videoBucket}:${anticipation}:${at}:${window.beforeDays}:${window.afterDays}:${window.settleDays ?? 0}:${window.playbackSeconds ?? 0}:${window.flightLeadHours ?? 'none'}`
   const cached = followCameraCache.get(journey)
   if (cached?.key === key) return cached.bounds
   const firstAfter = (time: number) => {
@@ -111,7 +117,7 @@ export function followCamera(journey: PlaybackJourney, progress: number, options
   }
   let before = window.beforeDays, after = window.afterDays
   const periodDays = Math.max(1, (journey.edges.at(-1)!.endAt - journey.edges[0]!.startAt) / day)
-  const roadTrip = window.settleDays && periodDays <= 31 && journey.distanceKm / periodDays > 40 && !journey.edges.some(edge => edge.flight)
+  const roadTrip = window.settleDays && periodDays <= 31 && journey.distanceKm / periodDays > 40 && !journey.flights.length
   if (roadTrip) { before = Math.min(before, 1); after = Math.min(after, .5) }
   if (window.settleDays) {
     const since = at - window.settleDays * day
@@ -152,6 +158,19 @@ export function followCamera(journey: PlaybackJourney, progress: number, options
     const arrival = journey.flights[low - 1]
     if (arrival && now - arrival.endAt >= window.settleDays * day) since = Math.max(since, arrival.endAt + 1)
   }
+  // Stop at the next flight that is still outside its departure lead time.
+  // This also hides later destinations and local legs beyond that flight.
+  const now = Date.parse(current.point.timestamp)
+  let flightLimit = journey.edges.length
+  if (window.flightLeadHours !== undefined) {
+    let low = 0, high = journey.flights.length
+    while (low < high) {
+      const mid = (low + high) >>> 1
+      if (journey.flights[mid]!.departureAt <= now + window.flightLeadHours * 3600000) low = mid + 1
+      else high = mid
+    }
+    flightLimit = journey.flights[low]?.order ?? journey.edges.length
+  }
   const firstIndex = firstAfter(since)
   const anchor = projectLocation(journey.edges[firstIndex]!.from.lat, journey.edges[firstIndex]!.from.lng).x
   let west = Infinity, east = -Infinity, north = Infinity, south = -Infinity
@@ -161,7 +180,7 @@ export function followCamera(journey: PlaybackJourney, progress: number, options
     west = Math.min(west, x); east = Math.max(east, x)
     north = Math.min(north, projected.y); south = Math.max(south, projected.y)
   }
-  for (let i = firstIndex; i < journey.edges.length; i++) {
+  for (let i = firstIndex; i < flightLimit; i++) {
     const edge = journey.edges[i]!
     if (edge.startAt > until) break
     if (edge.endAt < since) continue
@@ -174,11 +193,11 @@ export function followCamera(journey: PlaybackJourney, progress: number, options
   // are compressed into seconds. Include the actual upcoming playback path.
   if (anticipation && window.playbackSeconds) {
     const upcoming = playbackPosition(journey, (videoBucket / 4 + anticipation) / window.playbackSeconds)!
-    for (let i = current.index; i <= upcoming.index; i++) {
+    for (let i = current.index; i <= upcoming.index && i < flightLimit; i++) {
       if (i > current.index) include(journey.edges[i]!.from)
       if (i < upcoming.index) include(journey.edges[i]!.to)
     }
-    include(upcoming.point)
+    include(upcoming.index < flightLimit ? upcoming.point : journey.edges[flightLimit]!.from)
   }
   const bounds = { west, east, north, south }
   followCameraCache.set(journey, { key, bounds })

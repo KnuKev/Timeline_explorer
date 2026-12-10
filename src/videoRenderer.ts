@@ -43,15 +43,17 @@ export function createVideoRenderer(canvas: HTMLCanvasElement, journey: Playback
   canvas.width = options.width; canvas.height = options.height
   const camera = videoCamera(journey, options, width, height)
   const colors = getMapColors(options.dark)
-  const routes = journey.chunks.map(routeShape)
-  const basemap = options.tiles ? undefined : createVideoBasemap(width, height, options.dark, signal, pixelRatio)
+  const globe = options.mapView === 'globe'
+  const routes = globe ? [] : journey.chunks.map(routeShape)
+  const tiles = globe ? undefined : options.tiles
+  const basemap = tiles ? undefined : createVideoBasemap(width, height, options.dark, signal, pixelRatio, options)
   const cache = new Map<string, ImageBitmap>()
   const abort = () => signal.throwIfAborted()
   async function tile(z: number, x: number, y: number) {
     const key = `${z}/${x}/${y}`
     const found = cache.get(key)
     if (found) { cache.delete(key); cache.set(key, found); return found }
-    const source = options.tiles!
+    const source = tiles!
     const url = source.url.replaceAll('{z}', String(z)).replaceAll('{x}', String(x)).replaceAll('{y}', String(y))
     const timeout = AbortSignal.timeout(20000)
     const response = await fetch(url, { signal: AbortSignal.any([signal, timeout]) })
@@ -81,14 +83,14 @@ export function createVideoRenderer(canvas: HTMLCanvasElement, journey: Playback
     async draw(seconds: number) {
       abort()
       const sample = camera(seconds)
-      const background = basemap ? await basemap.draw(sample.view) : undefined
+      const background = basemap ? await basemap.draw(sample.view, globe ? { routes: [...journey.chunks.slice(0, sample.frame.chunk), sample.frame.tail], point: sample.frame.point } : undefined) : undefined
       const view = background?.view ?? sample.view, frame = sample.frame
       const scale = 256 * 2 ** view.zoom
       const west = view.x - width / (2 * scale), north = view.y - height / (2 * scale)
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0)
       ctx.fillStyle = options.dark ? '#14253a' : '#d4e7ef'; ctx.fillRect(0, 0, width, height)
       if (background) ctx.drawImage(background.canvas, 0, 0, width, height)
-      if (options.tiles) {
+      if (tiles) {
         const z = Math.max(0, Math.min(16, Math.floor(view.zoom + Math.log2(pixelRatio)))), count = 2 ** z, size = scale / count
         const requests: { x: number; y: number }[] = []
         for (let y = Math.max(0, Math.floor(north * count)); y <= Math.min(count - 1, Math.floor((north + height / scale) * count)); y++) {
@@ -114,19 +116,22 @@ export function createVideoRenderer(canvas: HTMLCanvasElement, journey: Playback
         ctx.strokeStyle = colors.route; ctx.lineWidth = 3 / scale
         ctx.stroke(shape.path)
       }
-      for (let i = 0; i < frame.chunk; i++) paint(routes[i]!)
-      paint(routeShape(frame.tail))
+      if (!globe) {
+        for (let i = 0; i < frame.chunk; i++) paint(routes[i]!)
+        paint(routeShape(frame.tail))
+        ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0); ctx.setLineDash([])
+        const point = projectLocation(frame.point.lat, frame.point.lng)
+        const px = (point.x + Math.round(view.x - point.x) - west) * scale, py = (point.y - north) * scale
+        ctx.fillStyle = colors.route; ctx.strokeStyle = colors.border; ctx.lineWidth = 3
+        ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+      }
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0); ctx.setLineDash([])
-      const point = projectLocation(frame.point.lat, frame.point.lng)
-      const px = (point.x + Math.round(view.x - point.x) - west) * scale, py = (point.y - north) * scale
-      ctx.fillStyle = colors.route; ctx.strokeStyle = colors.border; ctx.lineWidth = 3
-      ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
       if (options.showHeading) {
         const date = formatPlaybackDate(frame.point, locales[options.language], options.periodDays)
         badge([...(options.title ? [{ text: options.title, size: 26, bold: true }] : []), { text: date, size: 18 }], 24, 24)
       }
       if (options.showDistance) badge([{ text: formatDistance(frame.distanceKm, locales[options.language], options.units), size: 24, bold: true }], 24, height - 98)
-      const credit = options.tiles?.attribution ?? videoMapAttribution
+      const credit = tiles?.attribution ?? videoMapAttribution
       ctx.font = '13px Roboto, sans-serif'; ctx.textBaseline = 'bottom'
       const labelWidth = Math.min(width, ctx.measureText(credit).width + 16)
       ctx.fillStyle = '#ffffffed'; ctx.fillRect(width - labelWidth, height - 23, labelWidth, 23)

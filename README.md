@@ -11,22 +11,18 @@ A Google Maps Timeline viewer for exploring your Google Location History on an i
 1. Open [Timeline Explorer](https://knukev.github.io/Timeline_explorer/) and try the fictional London–Paris–Amsterdam–Oslo–London journey. No installation or account is needed.
 2. To explore your own history, open **Map → Choose file** and select a Google Timeline JSON export. Mobile Timeline exports and older Takeout files such as `Records.json` are supported. Unzip archived exports first.
 
-Your file stays in browser memory and is never uploaded to GitHub. Refreshing the page clears it. The flat map requests tiles from OpenStreetMap for the area you view. The globe uses Natural Earth data bundled with the app.
+Your file stays in browser memory and is never uploaded to GitHub. Refreshing the page clears it.
 
 ## Explore your history
 
-- **Map** shows routes for a day or date range. Dashed lines mark flights.
+- **Map** shows routes for a day or date range. Dashed lines mark flights. Switch to a globe view in **Settings**.
 - **Trips** groups domestic and international journeys with a minimum of 1, 2 or 3 nights away (default: 2). The default home radius is 25 km or 15 mi, depending on your distance units. A recorded return to the home area ends the trip. Use **Set home location** next to **Home area** to place a pin on the map. Choose **Entire history** or set an **Applies from** date. If you have moved, add a pin and start date for each home. Each pin applies until the next start date, and earlier dates use automatic home detection. Your choices are saved in your browser.
 - **Places** ranks countries and cities by recorded days. Click tiles to show movement in the selected area. Places with fewer than 10 points are in a collapsible section at the bottom.
 - **Statistics** shows monthly distance, a calendar coloured by distance, movement by time of day, recognised transport by distance or recorded travel time, and your most frequent routes between cities. **Under your own power** combines walking, running and cycling distance, compared with a lap around the Moon. These are estimates from recognised records; transport coverage is shown below the bars.
 
 ## Mobile layout
 
-On smaller screens, the four tabs sit in a navigation bar at the bottom. In **Map**, tap **Show details** to open the date controls, route summary, and file import. Scroll for more details, or tap **Show map** to return to the map. In **Statistics**, **Year in motion** shows the year as twelve mini calendars. Tap a day with recorded data to open it on the map.
-
-## Globe view
-
-Open **Settings → Globe** to rotate a 3D view of the selected routes and flights. The globe draws your Timeline locally and uses simplified country outlines from Natural Earth. Open a city from **Places** to explore its points or heatmap on the flat map.
+On smaller screens, the tabs sit in a navigation bar at the bottom. In **Map**, tap **Show details** to open the date controls, route summary, and file import. Scroll for more details, or tap **Show map** to return to the map. In **Statistics**, **Year in motion** shows the year as twelve mini calendars. Tap a day with recorded data to open it on the map.
 
 ## Combine Timeline files
 
@@ -43,7 +39,10 @@ Open **Settings → Export timeline**. Choose a date range or select all dates, 
 Routes, flights, visited places, and other location points appear in separate folders in the KML file. Point markers appear without labels on the map.
 
 ## Animation
-Use **Animate** to export a video of a selected date range with different viewing and export options.
+
+Use **Animate** to export a date range on a flat map or globe. Choose **Overview**, **Follow** or **Hard attach**. Custom camera windows use hours or days, with flight lookahead set to 3 hours by default.
+
+Export at **720p** or **1080p**, with an estimated file size shown before export.
 
 ## Run locally
 
@@ -73,16 +72,16 @@ Rank countries, areas and places by recorded days. Select a place to see its poi
 
 ### Travel Statistics
 
-Visualize total recorded distance, monthly travel patterns, time-of-day activity levels, daily distance intensity across the calendar year, transport mode breakdowns with distance, human-powered travel distance compared against a lap around the Moon, and your most traveled routes.
+See distance, movement patterns and transport statistics.
 
 ![Statistics view showing total distance, monthly bar charts, and daily movement clock](docs/images/statistics1.png)
 ![Statistics breakdown with distance calendar, transport types, and human-powered distance comparison](docs/images/statistics2.png)
 
 ### Animation
 
-Preview and export a video of a selected date range with different camera and format options.
+Animate routes on a flat map or globe, with adjustable camera and export options.
 
-![Animation preview with camera controls and video export](docs/images/animate.png)
+![Globe animation preview with Hard attach and camera window controls](docs/images/animate.png)
 
 ## Mobile screenshots
 
@@ -102,5 +101,5 @@ Preview and export a video of a selected date range with different camera and fo
 
 ## Credits
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Place names from [GeoNames](https://www.geonames.org/) (CC BY 4.0). Country outlines from Natural Earth via `world-atlas`. Low-zoom land cover from [Natural Earth I with Shaded Relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-natural-earth-1/). [Roboto font license](public/fonts/OFL.txt).
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Globe and video maps from [OpenFreeMap](https://openfreemap.org/) / © [OpenMapTiles](https://openmaptiles.org/). Place names from [GeoNames](https://www.geonames.org/) (CC BY 4.0). Country outlines from Natural Earth via `world-atlas`. Low-zoom land cover from [Natural Earth I with Shaded Relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-natural-earth-1/). [Roboto font license](public/fonts/OFL.txt).
 

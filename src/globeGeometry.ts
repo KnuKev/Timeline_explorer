@@ -12,31 +12,30 @@ function unitVector([lng, lat]: Coordinate): Vector {
   return [radius * Math.cos(lng * radians), radius * Math.sin(lng * radians), Math.sin(lat * radians)]
 }
 
-function flightArc(from: Coordinate, to: Coordinate): Coordinate[] {
-  const start = unitVector(from)
-  const end = unitVector(to)
+/** Interpolate on the same great circle used by the globe's flight lines. */
+export function globeFlightPoint(from: Coordinate, to: Coordinate, fraction: number): Coordinate {
+  if (fraction <= 0) return from
+  if (fraction >= 1) return to
+  const start = unitVector(from), end = unitVector(to)
   const dot = Math.max(-1, Math.min(1, start[0] * end[0] + start[1] * end[1] + start[2] * end[2]))
   const angle = Math.acos(dot)
-  const steps = Math.ceil(angle / (2 * radians))
-  if (steps <= 1) return [to]
-  // Compute a tangent on the great circle. At antipodes choose one of the
-  // equally short arcs deterministically so the interpolation still has a plane.
+  if (angle < 1e-10) return from
   let tangent: Vector = [end[0] - dot * start[0], end[1] - dot * start[1], end[2] - dot * start[2]]
-  if (Math.hypot(...tangent) < 1e-10) {
-    tangent = Math.abs(start[2]) < .9 ? [-start[1], start[0], 0] : [0, -start[2], start[1]]
-  }
-  const length = Math.hypot(...tangent)
-  const intermediate: Coordinate[] = []
-  for (let step = 1; step < steps; step++) {
-    const offset = angle * step / steps
-    const along = Math.cos(offset)
-    const across = Math.sin(offset) / length
-    const x = start[0] * along + tangent[0] * across
-    const y = start[1] * along + tangent[1] * across
-    const z = start[2] * along + tangent[2] * across
-    intermediate.push([Math.atan2(y, x) / radians, Math.atan2(z, Math.hypot(x, y)) / radians])
-  }
-  return [...intermediate, to]
+  // Antipodes have several equally short arcs. Choose one consistently.
+  if (Math.hypot(...tangent) < 1e-10) tangent = Math.abs(start[2]) < .9 ? [-start[1], start[0], 0] : [0, -start[2], start[1]]
+  const across = Math.sin(angle * fraction) / Math.hypot(...tangent)
+  const along = Math.cos(angle * fraction)
+  const x = start[0] * along + tangent[0] * across
+  const y = start[1] * along + tangent[1] * across
+  const z = start[2] * along + tangent[2] * across
+  return [Math.atan2(y, x) / radians, Math.atan2(z, Math.hypot(x, y)) / radians]
+}
+
+function flightArc(from: Coordinate, to: Coordinate): Coordinate[] {
+  const start = unitVector(from), end = unitVector(to)
+  const angle = Math.acos(Math.max(-1, Math.min(1, start[0] * end[0] + start[1] * end[1] + start[2] * end[2])))
+  const steps = Math.max(1, Math.ceil(angle / (2 * radians)))
+  return Array.from({ length: steps }, (_, index) => globeFlightPoint(from, to, (index + 1) / steps))
 }
 
 function splitAtDateline(coordinates: Coordinate[]): Coordinate[][] {
