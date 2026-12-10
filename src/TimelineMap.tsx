@@ -21,6 +21,7 @@ type Props = {
   active?: boolean
   embedded?: boolean
   playback?: JourneyPlayback
+  selectionKey?: string
   points: TimelinePoint[]
   routeSegments: RouteSegment[]
   pointsOnly?: boolean
@@ -304,10 +305,12 @@ const PointSelection = memo(function PointSelection({ index, onSelect, active, p
   return null
 })
 
-function ViewportAndControls({ points, selectedPoint, language, active, boundary, countryBoundary, embedded }: { points: TimelinePoint[]; selectedPoint: TimelinePoint | null; language: Language; active: boolean; boundary?: CountryFeature; countryBoundary?: boolean; embedded?: boolean }) {
+function ViewportAndControls({ points, selectedPoint, language, active, boundary, countryBoundary, embedded, selectionKey }: { points: TimelinePoint[]; selectedPoint: TimelinePoint | null; language: Language; active: boolean; boundary?: CountryFeature; countryBoundary?: boolean; embedded?: boolean; selectionKey?: string }) {
   const map = useMap()
   const controls = useRef<HTMLDivElement>(null)
   const displayedPoints = useRef<TimelinePoint[] | null>(null)
+  const displayedSelection = useRef<string | undefined>(undefined)
+  const viewportSize = useRef<L.Point | null>(null)
   const displayedBoundary = useRef<CountryFeature | undefined>(undefined)
   const focusedPoint = useRef<TimelinePoint | null>(null)
   const overview = useRef<{ zoom: number; center: L.LatLng } | null>(null)
@@ -366,6 +369,8 @@ function ViewportAndControls({ points, selectedPoint, language, active, boundary
     // changing the geographic center, then fit only a genuinely new selection.
     const wasAtOverview = overview.current?.zoom === map.getZoom()
     map.invalidateSize({ pan: true, animate: false })
+    const resized = viewportSize.current !== null && !viewportSize.current.equals(map.getSize())
+    viewportSize.current = map.getSize().clone()
     const padding = mapPadding(map, embedded)
     if (map.getSize().y - L.point(padding.paddingBottomRight).y < 72) return
     const topLeft = L.point(padding.paddingTopLeft)
@@ -377,17 +382,21 @@ function ViewportAndControls({ points, selectedPoint, language, active, boundary
     const center = map.unproject(map.project([0, map.getCenter().lng], zoom).add([0, (bottomRight.y - topLeft.y) / 2]), zoom)
     overview.current = { zoom, center }
     map.setMinZoom(zoom)
-    if (displayedPoints.current !== points || displayedBoundary.current !== boundary) {
+    const newSelection = displayedPoints.current === null || (selectionKey === undefined
+      ? displayedPoints.current !== points || displayedBoundary.current !== boundary
+      : displayedSelection.current !== selectionKey)
+    if (newSelection) {
       fit()
-      displayedPoints.current = points
-      displayedBoundary.current = boundary
-    } else if (wasAtOverview) {
+    } else if (wasAtOverview && resized) {
       if (map.getZoom() !== zoom) map.setView(center, zoom, { animate: false })
       else centerOverview()
     }
+    displayedPoints.current = points
+    displayedBoundary.current = boundary
+    displayedSelection.current = selectionKey
     // A selected marker may remain selected after the user pans away. Do not
     // bring it back merely because the tab or browser size changed.
-    if (focusedPoint.current === selectedPoint) return
+    if (focusedPoint.current?.id === selectedPoint?.id) return
     focusedPoint.current = selectedPoint
     if (!selectedPoint || map.getZoom() === zoom) return
     const left = topLeft
@@ -398,7 +407,7 @@ function ViewportAndControls({ points, selectedPoint, language, active, boundary
       const target = left.add(right).divideBy(2)
       map.panBy(position.subtract(target), { animate: false })
     }
-  }, [active, map, points, fit, selectedPoint, centerOverview, boundary, embedded])
+  }, [active, map, points, fit, selectedPoint, centerOverview, boundary, embedded, selectionKey])
   useEffect(() => {
     synchronizeRef.current = synchronize
     synchronize()
@@ -572,7 +581,7 @@ const MapContents = memo(function MapContents(props: Props) {
     return () => { map.off('moveend', update) }
   }, [active, map])
   return <>
-    <ViewportAndControls embedded={embedded} points={points} selectedPoint={selected} language={language} active={active} boundary={boundary} countryBoundary={countryBoundary} />
+    <ViewportAndControls embedded={embedded} points={points} selectedPoint={selected} language={language} active={active} boundary={boundary} countryBoundary={countryBoundary} selectionKey={props.selectionKey} />
     <AreaBoundary boundary={boundary} isDark={isDark} active={active} />
     {!pointsOnly && <RouteLayer continuous={Boolean(playback)} segments={routeSegments} isDark={isDark} active={active} />}
     {playback && <PlaybackHead playback={playback} points={points} isDark={isDark} />}

@@ -23,6 +23,7 @@ type Props = {
   isDark: boolean
   onSelect: (id: string | null) => void
   onUnavailable: () => void
+  selectionKey?: string
 }
 
 const atlas = worldAtlas as unknown as Topology<{ countries: GeometryCollection }>
@@ -78,7 +79,7 @@ function selectionBounds(points: TimelinePoint[]): [[number, number], [number, n
   return [[left, south], [right, north]]
 }
 
-export default function TimelineGlobe({ active, points, routeSegments, selectedPoint, language, isDark, onSelect, onUnavailable }: Props) {
+export default function TimelineGlobe({ active, points, routeSegments, selectedPoint, language, isDark, onSelect, onUnavailable, selectionKey }: Props) {
   const container = useRef<HTMLDivElement>(null)
   const initialDark = useRef(isDark)
   const [map, setMap] = useState<GlobeMap | null>(null)
@@ -146,7 +147,7 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
     map.fitBounds(bounds!, { padding, maxZoom: 13, duration: 0, bearing: 0, pitch: 0 })
   }, [map, bounds, active])
 
-  const lastOverview = useRef<{ points: TimelinePoint[]; width: number; height: number; zoom: number } | null>(null)
+  const lastOverview = useRef<{ points: TimelinePoint[]; selectionKey?: string; width: number; height: number; zoom: number } | null>(null)
   useEffect(() => {
     if (!map || !active || !container.current) return
     const resize = () => {
@@ -154,19 +155,19 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
       const { clientWidth: width, clientHeight: height } = container.current
       if (!width || !height) return
       const previous = lastOverview.current
-      const newSelection = !previous || previous.points !== points
+      const newSelection = !previous || (selectionKey === undefined ? previous.points !== points : previous.selectionKey !== selectionKey)
       const resizeOverview = previous && (previous.width !== width || previous.height !== height) && Math.abs(map.getZoom() - previous.zoom) < .001
       map.resize()
       if (newSelection || resizeOverview) {
         fit(true, !newSelection)
-        lastOverview.current = { points, width, height, zoom: map.getZoom() }
       }
+      lastOverview.current = { points, selectionKey, width, height, zoom: newSelection || resizeOverview ? map.getZoom() : previous!.zoom }
     }
     const observer = new ResizeObserver(resize)
     observer.observe(container.current)
     resize()
     return () => observer.disconnect()
-  }, [map, active, points, fit])
+  }, [map, active, points, fit, selectionKey])
 
   useEffect(() => { map?.getSource<GeoJSONSource>('routes')?.setData(routes) }, [map, routes])
   useEffect(() => {
@@ -201,9 +202,12 @@ export default function TimelineGlobe({ active, points, routeSegments, selectedP
     update()
     return () => { map.off('moveend', update) }
   }, [map, active, observationIndex])
+  const focusedPointId = useRef<string | undefined>(undefined)
   useEffect(() => {
     map?.getSource<GeoJSONSource>('selected')?.setData(selectedPoint ? globePoints([selectedPoint]) : empty)
-    if (selectedPoint && active) map?.jumpTo({ center: [selectedPoint.lng, selectedPoint.lat] })
+    if (!active) return
+    if (selectedPoint && focusedPointId.current !== selectedPoint.id) map?.jumpTo({ center: [selectedPoint.lng, selectedPoint.lat] })
+    focusedPointId.current = selectedPoint?.id
   }, [map, selectedPoint, active])
   useEffect(() => {
     if (!map) return

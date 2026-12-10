@@ -32,6 +32,10 @@ Open **Settings → Globe** to rotate a 3D view of the selected routes and fligh
 
 Click the **Merge** icon in settings, choose two Timeline JSON files, and download the combined file. The originals stay unchanged. Duplicate records are removed, missing data is filled from either file, and conflicting values are preserved. Open the downloaded JSON with **Map → Choose file**.
 
+## Edit location points
+
+Select a point on the map and click the trash icon to remove it. The map previews the updated points and routes. Open **Pending changes** to undo deletions, discard all changes, or **Apply changes & download** a corrected JSON file. The original file stays unchanged.
+
 ## Export routes and location points
 
 Open **Settings → Export timeline**. Choose a date range or select all dates, then download KML for Google Earth, GPX for GPS apps, or GeoJSON for mapping tools. The export is created locally in your browser. Suspicious location points are excluded by default. If the selected dates contain any, select **Include suspicious location points** to include them.

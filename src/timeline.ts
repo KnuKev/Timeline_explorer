@@ -150,19 +150,23 @@ function recordMinuteLinks(run: TimelinePoint[]) {
   }
 }
 
-export function parseTimeline(input: unknown): TimelinePoint[] {
+export type TimelineSourcePath = (string | number)[]
+export type TimelineSourceIndex = Map<string, TimelineSourcePath[]>
+
+export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): TimelinePoint[] {
   const points: TimelinePoint[] = []
   const seen = new WeakSet<object>()
   const pointKeys = new Map<string, TimelinePoint>()
   let activityCount = 0
 
-  const addPoint = (location: unknown, timestamp: string | null, kind: TimelinePoint['kind'], label: string, source: NonNullable<TimelinePoint['source']>, endTimestamp: string | null = null) => {
+  const addPoint = (location: unknown, timestamp: string | null, kind: TimelinePoint['kind'], label: string, source: NonNullable<TimelinePoint['source']>, endTimestamp: string | null = null, paths: TimelineSourcePath[] = []) => {
     const coordinate = parseCoordinate(location)
     if (!coordinate || !timestamp) return
     const end = kind === 'visit' && endTimestamp && endTimestamp >= timestamp ? endTimestamp : undefined
     const key = `${kind}:${coordinate.lat}:${coordinate.lng}:${timestamp}`
     const existing = pointKeys.get(key)
     if (existing) {
+      if (sources) sources.set(existing.id, [...sources.get(existing.id) ?? [], ...paths])
       if (end && (!existing.endTimestamp || end > existing.endTimestamp)) existing.endTimestamp = end
       // A duplicate may first appear as an inferred activity endpoint. Retain
       // its stronger provenance when the same observation also has path data.
@@ -179,14 +183,15 @@ export function parseTimeline(input: unknown): TimelinePoint[] {
       label,
     }
     points.push(point)
+    if (sources) sources.set(point.id, paths)
     pointKeys.set(key, point)
     return point
   }
 
   const addActivity = (start: unknown, end: unknown, from: string | null, to: string | null, modeValue: unknown, reportedMeters: unknown,
-    confidence?: number, level?: TimelineActivity['confidenceLevel'], confidenceUnavailable = false) => {
-    const first = addPoint(start, from, 'path', 'Rutepunkt', 'activity')
-    const last = addPoint(end, to, 'path', 'Rutepunkt', 'activity')
+    confidence?: number, level?: TimelineActivity['confidenceLevel'], confidenceUnavailable = false, paths?: [TimelineSourcePath, TimelineSourcePath]) => {
+    const first = addPoint(start, from, 'path', 'Rutepunkt', 'activity', null, paths ? [paths[0]] : [])
+    const last = addPoint(end, to, 'path', 'Rutepunkt', 'activity', null, paths ? [paths[1]] : [])
     const mode = transportMode(modeValue)
     if (!mode || !first || !last || !from || !to || to <= from) return
     const reported = finiteNumber(reportedMeters)
@@ -201,11 +206,11 @@ export function parseTimeline(input: unknown): TimelinePoint[] {
     for (const point of first === last ? [first] : [first, last]) (point.activities ??= []).push(activity)
   }
 
-  const visitNode = (value: unknown) => {
+  const visitNode = (value: unknown, path?: TimelineSourcePath) => {
     if (value === null || typeof value !== 'object' || seen.has(value)) return
     seen.add(value)
     if (Array.isArray(value)) {
-      value.forEach(visitNode)
+      value.forEach((item, index) => visitNode(item, path ? [...path, index] : undefined))
       return
     }
 
@@ -217,14 +222,14 @@ export function parseTimeline(input: unknown): TimelinePoint[] {
 
     if (Array.isArray(record.timelinePath)) {
       const minuteRun: TimelinePoint[] = []
-      for (const rawPoint of record.timelinePath) {
+      for (const [index, rawPoint] of record.timelinePath.entries()) {
         const item = asRecord(rawPoint)
         const offset = finiteNumber(item?.durationMinutesOffsetFromStartTime)
         const offsetTime = start && offset !== null
           ? millisecondsTime(new Date(start).getTime() + offset * 60_000)
           : null
         const exactTime = isoTime(item?.time) ?? isoTime(item?.timestamp)
-        const point = addPoint(item?.point, exactTime ?? offsetTime, 'path', 'Rutepunkt', 'timelinePath')
+        const point = addPoint(item?.point, exactTime ?? offsetTime, 'path', 'Rutepunkt', 'timelinePath', null, path ? [[...path, 'timelinePath', index]] : [])
         const wholeMinute = point && !exactTime && Number.isInteger(offset)
         if (!wholeMinute || point.timestamp !== minuteRun[0]?.timestamp) {
           recordMinuteLinks(minuteRun)
@@ -241,7 +246,7 @@ export function parseTimeline(input: unknown): TimelinePoint[] {
       const semanticType = typeof topCandidate?.semanticType === 'string'
         ? topCandidate.semanticType
         : 'Besøkt sted'
-      addPoint(topCandidate.placeLocation, start, 'visit', semanticType === 'Unknown' ? 'Besøkt sted' : semanticType, 'visit', end)
+      addPoint(topCandidate.placeLocation, start, 'visit', semanticType === 'Unknown' ? 'Besøkt sted' : semanticType, 'visit', end, path ? [[...path, 'visit', 'topCandidate', 'placeLocation']] : [])
     }
 
     // Some days only contain activity endpoints, with no timelinePath at all.
@@ -249,7 +254,7 @@ export function parseTimeline(input: unknown): TimelinePoint[] {
     if (activity) {
       const candidate = asRecord(activity.topCandidate)
       addActivity(activity.start, activity.end, start, end, candidate?.type ?? activity.activityType, activity.distanceMeters,
-        candidate?.type == null ? undefined : probability(candidate.probability, 1), undefined, legacyConfidenceUnavailable(activity, candidate))
+        candidate?.type == null ? undefined : probability(candidate.probability, 1), undefined, legacyConfidenceUnavailable(activity, candidate), path ? [[...path, 'activity', 'start'], [...path, 'activity', 'end']] : undefined)
     }
 
     // Older Takeout semantic history represents visits and journeys separately.
@@ -259,7 +264,7 @@ export function parseTimeline(input: unknown): TimelinePoint[] {
       const location = asRecord(placeVisit.location)
       const visitStart = isoTime(duration?.startTimestamp) ?? millisecondsTime(duration?.startTimestampMs)
       const visitEnd = isoTime(duration?.endTimestamp) ?? millisecondsTime(duration?.endTimestampMs)
-      addPoint(location, visitStart, 'visit', typeof location?.name === 'string' ? location.name : 'Besøkt sted', 'visit', visitEnd)
+      addPoint(location, visitStart, 'visit', typeof location?.name === 'string' ? location.name : 'Besøkt sted', 'visit', visitEnd, path ? [[...path, 'placeVisit', 'location']] : [])
     }
     const activitySegment = asRecord(record.activitySegment)
     if (activitySegment) {
@@ -267,18 +272,22 @@ export function parseTimeline(input: unknown): TimelinePoint[] {
       const segmentStart = isoTime(duration?.startTimestamp) ?? millisecondsTime(duration?.startTimestampMs)
       const segmentEnd = isoTime(duration?.endTimestamp) ?? millisecondsTime(duration?.endTimestampMs)
       addActivity(activitySegment.startLocation, activitySegment.endLocation, segmentStart, segmentEnd, activitySegment.activityType, activitySegment.distance,
-        legacyProbability(activitySegment), confidenceLevel(activitySegment.confidence))
+        legacyProbability(activitySegment), confidenceLevel(activitySegment.confidence), false, path ? [[...path, 'activitySegment', 'startLocation'], [...path, 'activitySegment', 'endLocation']] : undefined)
     }
 
     // Records.json, timestamped simplifiedRawPath points, and Android raw positions.
     // Untimed waypoints and likely-location candidates are deliberately not dated.
     const rawTime = isoTime(record.timestamp) ?? millisecondsTime(record.timestampMs)
-    if (rawTime) addPoint(record, rawTime, 'path', 'Rutepunkt', 'raw')
+    if (rawTime) {
+      const paths = !path ? [] : path.length && typeof path.at(-1) === 'number' ? [path]
+        : ['latitudeE7', 'latE7', 'longitudeE7', 'lngE7', 'latLng', 'LatLng'].filter(key => Object.hasOwn(record, key)).map(key => [...path, key])
+      addPoint(record, rawTime, 'path', 'Rutepunkt', 'raw', null, paths)
+    }
 
-    Object.values(record).forEach(visitNode)
+    Object.entries(record).forEach(([key, item]) => visitNode(item, path ? [...path, key] : undefined))
   }
 
-  visitNode(input)
+  visitNode(input, sources ? [] : undefined)
   return points.sort((a, b) => a.timestamp.localeCompare(b.timestamp))
 }
 

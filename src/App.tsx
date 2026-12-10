@@ -9,6 +9,10 @@ import { getStoredLanguage, languageStorageKey, locales, translations, type Lang
 import { buildRouteSegments } from './routes'
 import { prepareTimeline, selectTimelineRange, groupTimelineSelection, adjacentRecordedDay, type TimelineDataset } from './timelineIndex'
 import { useTimelineImport } from './useTimelineImport'
+import { useTimelineEdits } from './useTimelineEdits'
+import { editCopy } from './editI18n'
+import { pointsAtLocation } from './timelineEdits'
+import './PointEdits.css'
 import { useMobileLayout } from './useMobileLayout'
 import { useSlidingIndicator } from './useSlidingIndicator'
 import { usePlaces } from './usePlaces'
@@ -40,7 +44,9 @@ const Statistics = lazy(() => import('./Statistics.tsx'))
 const Trips = lazy(() => import('./Trips.tsx'))
 const MergeDialog = lazy(() => import('./MergeDialog.tsx'))
 const ExportDialog = lazy(() => import('./ExportDialog.tsx'))
+const PointEditsDialog = lazy(() => import('./PointEditsDialog.tsx'))
 
+const demoFile = new File([JSON.stringify(demoTimeline)], 'Timeline-example.json', { type: 'application/json' })
 const demoTimelineUrl = new URL('./data/fictional-timeline.json', import.meta.url).href
 
 function App() {
@@ -56,8 +62,19 @@ function App() {
     try { localStorage.setItem(languageStorageKey, language) } catch { /* Language switching also works when storage is unavailable. */ }
   }, [language])
   useEffect(() => { try { localStorage.setItem(distanceUnitsStorageKey, distanceUnits) } catch { /* Storage is optional. */ } }, [distanceUnits])
-  const [dataset, setDataset] = useState(() => prepareTimeline(parseTimeline(demoTimeline)))
-  const importedPoints = dataset.points
+  const initialDataset = useMemo(() => prepareTimeline(parseTimeline(demoTimeline)), [])
+  const edits = useTimelineEdits(initialDataset, demoFile)
+  const { load: loadEditableFile } = edits
+  const dataset = edits.dataset
+  const [mapFileRevision, setMapFileRevision] = useState(0)
+  const pendingPointIds = useMemo(() => new Set(edits.pending.map(point => point.id)), [edits.pending])
+  const [editsOpen, setEditsOpen] = useState(false)
+  const closeEdits = () => {
+    edits.cancelApply()
+    if (!edits.pending.length && edits.download) edits.dismissDownload()
+    setEditsOpen(false)
+  }
+  const importedPoints = useMemo(() => pendingPointIds.size ? dataset.points.filter(point => !pendingPointIds.has(point.id)) : dataset.points, [dataset, pendingPointIds])
   const [showSuspectPoints, setShowSuspectPoints] = useState(false)
   const [qualityDismissed, setQualityDismissed] = useState(false)
   const pointQuality = dataset
@@ -115,7 +132,7 @@ function App() {
   const [selectedDate, setSelectedDate] = useState(demoStartDate)
   const [fromDate, setFromDate] = useState(demoStartDate)
   const [toDate, setToDate] = useState(demoEndDate)
-  const [fileName, setFileName] = useState('')
+  const fileName = edits.filename
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
   const { data: placeAnalysis, statistics, trips, loading: placesLoading, statisticsLoading, tripsLoading, error: placesError, retry: retryPlaces } = usePlaces(dataset, showSuspectPoints, placesRequested, statisticsRequested, tripsRequested, homeRadiusKm, homeLocations)
   useEffect(() => { try { localStorage.setItem('timeline-explorer-dark', String(isDark)) } catch { /* Storage is optional. */ } }, [isDark])
@@ -157,9 +174,12 @@ function App() {
   const cityLayerSwitch = useSlidingIndicator<HTMLDivElement>(activeTab === 'map' && isCityView ? cityLayer : 'hidden')
   const mapPoints = useMemo(() => {
     const ids = tripScope ? tripScope.mapPointIds ?? tripScope.pointIds : scopedPlace?.pointIds
-    if (!ids) return placeViewEnabled && placeScope ? [] : visiblePoints
-    return ids.map(id => pointsById.get(id)).filter((point): point is TimelinePoint => Boolean(point))
-  }, [tripScope, scopedPlace, placeScope, placeViewEnabled, pointsById, visiblePoints])
+    const selection = !ids ? placeViewEnabled && placeScope ? [] : visiblePoints
+      : ids.map(id => pointsById.get(id)).filter((point): point is TimelinePoint => Boolean(point))
+    return pendingPointIds.size ? selection.filter(point => !pendingPointIds.has(point.id)) : selection
+  }, [tripScope, scopedPlace, placeScope, placeViewEnabled, pointsById, visiblePoints, pendingPointIds])
+  // Refitting follows changes of selection, not edits to the points inside it.
+  const mapSelectionKey = JSON.stringify([mapFileRevision, dateMode, selectedDate, fromDate, toDate, tripScope?.id, placeViewEnabled, placeScope?.kind, placeScope?.key, placeYear, showSuspectPoints])
   const showingCityHeat = isCityView && cityLayer === 'heatmap'
   const heatCells = useMemo(() => showingCityHeat && scopedPlace ? buildCityHeatCells(mapPoints, scopedPlace.dates) : undefined,
     [showingCityHeat, mapPoints, scopedPlace])
@@ -215,6 +235,7 @@ function App() {
     </button>
   )
   const selectedPoint = useMemo(() => selectedPointId === null ? null : mapPoints.find(point => point.id === selectedPointId) ?? null, [mapPoints, selectedPointId])
+  const overlappingPoints = useMemo(() => selectedPoint ? pointsAtLocation(mapPoints, selectedPoint) : [], [mapPoints, selectedPoint])
   const route = useMemo(() => isCityView ? { segments: [], distanceKm: 0 } : buildRouteSegments(mapPoints, importedPoints), [isCityView, mapPoints, importedPoints])
   const hasFlights = useMemo(() => route.segments.some(segment => segment.transport === 'flight'), [route])
   const mapDistance = route.distanceKm
@@ -226,7 +247,7 @@ function App() {
     placeScope && placeViewEnabled ? (placeYear === 'all' ? undefined : `${placeYear}-01-01`) : dateMode === 'day' ? selectedDate : fromDate,
     placeScope && placeViewEnabled ? (placeYear === 'all' ? undefined : `${placeYear}-12-31`) : dateMode === 'day' ? selectedDate : toDate) : [],
     [dataset, mapPoints, isPointListExpanded, placeYear, placeScope, placeViewEnabled, dateMode, selectedDate, fromDate, toDate])
-  const handleLoaded = useCallback((next: TimelineDataset, filename: string) => {
+  const handleLoaded = useCallback((next: TimelineDataset, file: File) => {
     const days = next.days.filter(day => day.cleanCount > 0)
     if (!days.length) throw new Error('No supported calendar dates in this import')
     const firstDay = days[0]!.day
@@ -234,7 +255,9 @@ function App() {
     const weekStartDate = new Date(lastDay + 'T12:00:00Z')
     weekStartDate.setUTCDate(weekStartDate.getUTCDate() - 6)
     const weekStart = weekStartDate.toISOString().slice(0, 10)
-    setDataset(next)
+    loadEditableFile(next, file)
+    setMapFileRevision(value => value + 1)
+    setEditsOpen(false)
     setPlaceYear('all')
     setAreaCountry('')
     setPlaceQuery('')
@@ -242,7 +265,6 @@ function App() {
     setShowSuspectPoints(false)
     setQualityDismissed(false)
     setIsDemo(false)
-    setFileName(filename)
     setSelectedDate(firstDay)
     setFromDate(weekStart < firstDay ? firstDay : weekStart)
     setToDate(lastDay)
@@ -252,7 +274,7 @@ function App() {
     setPlaceViewEnabled(false)
     setTripScope(null)
     setActiveTab('map')
-  }, [])
+  }, [loadEditableFile])
   const { importFile, cancelImport, stage: importStage, error } = useTimelineImport(handleLoaded)
   const previousDay = adjacentRecordedDay(availableDays, selectedDate, -1)
   const nextDay = adjacentRecordedDay(availableDays, selectedDate, 1)
@@ -351,6 +373,16 @@ function App() {
 
         {settingsMenu}
       </header>
+
+      {(edits.pending.length > 0 || edits.download) && <button type="button" className="pending-edits-button" onClick={() => { setSelectedPointId(null); setEditsOpen(true) }}>
+        {edits.busy ? <span className="places-spinner" /> : <Icon name={edits.download ? 'check' : 'trash'} />}
+        {edits.download ? editCopy[language].ready : `${edits.pending.length} ${edits.pending.length === 1 ? editCopy[language].pendingOne : editCopy[language].pending}`}
+      </button>}
+      {editsOpen && <Suspense fallback={null}><PointEditsDialog edits={edits} language={language} onClose={closeEdits} onApply={() => {
+        // Applying reparses IDs; scopes containing old point IDs must be released.
+        setSelectedPointId(null); setTripScope(null); setPlaceScope(null); setPlaceViewEnabled(false)
+        edits.apply()
+      }} /></Suspense>}
 
       {homeDialogOpen && <HomeLocationDialog language={language} saved={homeLocations} suggested={trips?.homes.at(-1)} overview={dataset.cleanPoints.at(-1)}
         isDemo={isDemo} onSave={saveHomeLocations} onClose={() => setHomeDialogOpen(false)} />}
@@ -471,7 +503,7 @@ function App() {
                   <input
                     type="file"
                     accept=".json,application/json"
-                    onChange={event => { importFile(event.target.files?.[0]); event.target.value = '' }}
+                    onChange={event => { const file = event.target.files?.[0]; if (file && (!edits.pending.length || window.confirm(editCopy[language].replace))) importFile(file); event.target.value = '' }}
                   />
                 </label>
               </section>
@@ -579,9 +611,9 @@ function App() {
 
         <section className="map-area" data-map-view={showingGlobe ? 'globe' : 'map'} aria-label={t.mapLabel}>
           {showingGlobe ? <Suspense fallback={<p className="globe-status" role="status">{t.loadingGlobe}</p>}>
-            <TimelineGlobe active={activeTab === 'map'} points={mapPoints} routeSegments={route.segments} selectedPoint={selectedPoint}
+            <TimelineGlobe selectionKey={mapSelectionKey} active={activeTab === 'map'} points={mapPoints} routeSegments={route.segments} selectedPoint={selectedPoint}
               isDark={isDark} language={language} onSelect={setSelectedPointId} onUnavailable={globeUnavailable} />
-          </Suspense> : <TimelineMap points={mapPoints} routeSegments={route.segments} pointsOnly={isCityView} heatCells={heatCells} boundary={placeViewEnabled ? scopedPlace?.boundary : undefined} countryBoundary={placeScope?.kind === 'country'}
+          </Suspense> : <TimelineMap selectionKey={mapSelectionKey} points={mapPoints} routeSegments={route.segments} pointsOnly={isCityView} heatCells={heatCells} boundary={placeViewEnabled ? scopedPlace?.boundary : undefined} countryBoundary={placeScope?.kind === 'country'}
             selectedPointId={selectedPointId} isDark={isDark} language={language} onSelect={setSelectedPointId} active={activeTab === 'map'} />}
           {globeError && <p className="globe-status" role="status">{t.globeUnavailable}</p>}
 
@@ -601,8 +633,8 @@ function App() {
             </div>
           </div>}
 
-          {selectedPoint && <SelectedPointCard key={selectedPoint.id} point={selectedPoint} language={language}
-            suspect={suspectPointIds.has(selectedPoint.id)} onClose={() => setSelectedPointId(null)} />}
+          {selectedPoint && <SelectedPointCard key={selectedPoint.id} point={selectedPoint} language={language} locationPoints={overlappingPoints} onSelectLocation={setSelectedPointId}
+            suspect={suspectPointIds.has(selectedPoint.id)} onDelete={!edits.applying && !importStage ? () => { edits.remove(selectedPoint.id); setSelectedPointId(null) } : undefined} onClose={() => setSelectedPointId(null)} />}
         </section>
       </div>
     </main>

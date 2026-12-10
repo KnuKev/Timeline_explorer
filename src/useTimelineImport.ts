@@ -5,7 +5,7 @@ import type { TranslationKey } from './i18n'
 export type ImportStage = 'reading' | 'parsing' | 'indexing'
 type ImportResult = { type: 'stage'; stage: ImportStage } | { type: 'complete'; dataset: TimelineDataset } | { type: 'error'; error: TranslationKey }
 
-export function useTimelineImport(onLoaded: (dataset: TimelineDataset, filename: string) => void) {
+export function useTimelineImport(onLoaded: (dataset: TimelineDataset, file: File) => void) {
   const workerRef = useRef<Worker | null>(null)
   const [stage, setStage] = useState<ImportStage | null>(null)
   const [error, setError] = useState<TranslationKey | ''>('')
@@ -30,7 +30,7 @@ export function useTimelineImport(onLoaded: (dataset: TimelineDataset, filename:
         if (result.type === 'stage') setStage(result.stage)
         else {
           try {
-            if (result.type === 'complete') onLoaded(result.dataset, file.name)
+            if (result.type === 'complete') onLoaded(result.dataset, file)
             else setError(result.error)
           } catch { setError('importFailed') }
           finally { finish() }
