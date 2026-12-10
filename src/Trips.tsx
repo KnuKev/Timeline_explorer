@@ -4,7 +4,7 @@ import { locales, type Language } from './i18n'
 import { formatLargeDistance, formatPlaceDate, type DistanceUnits } from './formatting'
 import { tripsTranslations } from './tripsI18n'
 import { foreignCountryCodes, groupTripHistory, selectTripHistory, type TripScope, type TripViewGroup } from './tripsView'
-import { homeRadiusOptionsKm } from './tripSettings'
+import { DEFAULT_MINIMUM_NIGHTS, minimumNightsOptions, homeRadiusOptionsKm } from './tripSettings'
 import Icon from './Icon'
 import { useSlidingIndicator } from './useSlidingIndicator'
 import './Trips.css'
@@ -19,6 +19,8 @@ type Props = {
   distanceUnits?: DistanceUnits
   hasManualHome?: boolean
   onEditHome?: () => void
+  minimumNights?: number
+  onMinimumNightsChange?: (nights: number) => void
   homeRadiusKm: number
   onHomeRadiusChange: (radius: number) => void
   onRetry: () => void
@@ -140,16 +142,17 @@ function TripHistory({ trips, groups, scope, locale, t, regionNames, onOpenTrip 
   </>
 }
 
-export default function Trips({ settings, data, loading, error, language, isDemo = false, distanceUnits = 'metric', homeRadiusKm, hasManualHome, onEditHome, onHomeRadiusChange, onRetry, onOpenTrip }: Props) {
+export default function Trips({ settings, data, loading, error, language, isDemo = false, distanceUnits = 'metric', homeRadiusKm, minimumNights = DEFAULT_MINIMUM_NIGHTS, onMinimumNightsChange, hasManualHome, onEditHome, onHomeRadiusChange, onRetry, onOpenTrip }: Props) {
   const [selectedYear, setYear] = useState('all')
   const radiusHintId = useId()
   const [selectedScope, setScope] = useState<TripScope | null>(null)
   const locale = locales[language]
   const t = tripsTranslations[language]
+  const nightsCopy = (text: string) => text.replace('{nights}', `${minimumNights} ${minimumNights === 1 ? t.night : t.nightsShort}`)
   const regionNames = useMemo(() => new Intl.DisplayNames([locale], { type: 'region' }), [locale])
   const presets = homeRadiusOptionsKm[distanceUnits]
   const radiusOptions = presets.includes(homeRadiusKm) ? presets : [...presets, homeRadiusKm].sort((a, b) => a - b)
-  const currentData = data?.homeRadiusKm === homeRadiusKm ? data : null
+  const currentData = data?.homeRadiusKm === homeRadiusKm && data.minimumNights === minimumNights ? data : null
   const pending = loading || (!error && data !== null && currentData === null)
   const years = useMemo(() => [...new Set(currentData?.trips.map(trip => trip.startDate.slice(0, 4)) ?? [])].sort((a, b) => Number(b) - Number(a)), [currentData])
   const year = years.includes(selectedYear) ? selectedYear : 'all'
@@ -171,7 +174,7 @@ export default function Trips({ settings, data, loading, error, language, isDemo
       {years.length > 0 && <label className="report-period"><span>{t.year}</span><select value={year} onChange={event => setYear(event.target.value)}><option value="all">{t.all}</option>{years.map(candidate => <option key={candidate} value={candidate}>{Number(candidate)}</option>)}</select></label>}
       {settings}
     </header>
-    <p className="trips-intro">{t.intro}</p>
+    <p className="trips-intro">{nightsCopy(t.intro)}</p>
     <div className="trips-settings">
       <p className="trips-radius-hint" id={radiusHintId}>{t.radiusHint.replace('{radius}', formatLargeDistance(homeRadiusKm, locale, distanceUnits))}</p>
       <div ref={scopeSwitch} className="trips-scope-switch report-switch sliding-indicator" role="group" aria-label={t.tripScope}>
@@ -183,20 +186,21 @@ export default function Trips({ settings, data, loading, error, language, isDemo
         </select>
       </label>
       <div className="trips-home-controls">
+        {onMinimumNightsChange && <label className="trips-select compact trips-radius trips-minimum-nights"><span>{t.minimumNights}</span><select value={minimumNights} onChange={event => onMinimumNightsChange(Number(event.target.value))}>{minimumNightsOptions.map(nights => <option key={nights} value={nights}>{nights} {nights === 1 ? t.night : t.nightsShort}</option>)}</select></label>}
         <label className="trips-select compact trips-radius"><span>{t.homeRadius}</span><select aria-describedby={radiusHintId} value={homeRadiusKm} onChange={event => onHomeRadiusChange(Number(event.target.value))}>{radiusOptions.map(radius => <option key={radius} value={radius}>{formatLargeDistance(radius, locale, distanceUnits)}</option>)}</select></label>
         {onEditHome && <button type="button" className="trips-home-button" aria-haspopup="dialog" aria-label={hasManualHome ? t.editHomeLocation : t.setHomeLocation} title={hasManualHome ? t.editHomeLocation : t.setHomeLocation} onClick={onEditHome}>
           <Icon name="pin" /><span>{hasManualHome ? t.editHomeLocation : t.setHomeLocation}</span>
         </button>}
       </div>
     </div>
-    {pending ? <div className="trips-state" role="status"><span className="trips-spinner" /><h2>{t.loading}</h2><p>{t.loadingHint}</p></div> : error ? <div className="trips-state" role="alert"><Icon name="route" /><h2>{t.error}</h2><p data-error-detail>{error}</p><button type="button" className="primary-button" onClick={onRetry}>{t.retry}</button></div> : !currentData ? <div className="trips-state"><Icon name="route" /><h2>{t.noData}</h2><p>{t.noDataHint}</p></div> : currentData.homeStatus === 'missing' ? <div className="trips-state trips-empty"><Icon name="pin" /><h2>{t.homeMissing}</h2><p>{t.homeMissingHint}</p></div> : yearTrips.length === 0 ? <div className="trips-state trips-empty"><Icon name="route" /><h2>{t.noTrips}</h2><p>{t.noTripsHint}</p></div> : <>
+    {pending ? <div className="trips-state" role="status"><span className="trips-spinner" /><h2>{t.loading}</h2><p>{t.loadingHint}</p></div> : error ? <div className="trips-state" role="alert"><Icon name="route" /><h2>{t.error}</h2><p data-error-detail>{error}</p><button type="button" className="primary-button" onClick={onRetry}>{t.retry}</button></div> : !currentData ? <div className="trips-state"><Icon name="route" /><h2>{t.noData}</h2><p>{t.noDataHint}</p></div> : currentData.homeStatus === 'missing' ? <div className="trips-state trips-empty"><Icon name="pin" /><h2>{t.homeMissing}</h2><p>{t.homeMissingHint}</p></div> : yearTrips.length === 0 ? <div className="trips-state trips-empty"><Icon name="route" /><h2>{nightsCopy(t.noTrips)}</h2><p>{nightsCopy(t.noTripsHint)}</p></div> : <>
       <div className="trips-overview" aria-label={`${t.overview}: ${scopeLabels[scope]}`}>
-        <div className="trips-hero"><span><Icon name="route" />{t.completedTrips}</span><strong>{trips.length.toLocaleString(locale)}</strong><small>{t.completedHint}</small></div>
+        <div className="trips-hero"><span><Icon name="route" />{t.completedTrips}</span><strong>{trips.length.toLocaleString(locale)}</strong><small>{nightsCopy(t.completedHint)}</small></div>
         <div className="trips-metric"><Icon name="moon" /><strong>{totalNights.toLocaleString(locale)}</strong><span>{t.nights}</span></div>
         <div className="trips-metric" title={scope === 'international' ? t.countriesHint : t.destinationsHint}><Icon name="globe" /><strong>{groups.length.toLocaleString(locale)}</strong><span>{scope === 'international' ? t.countries : t.destinations}</span></div>
       </div>
-      {trips.length > 0 ? <TripHistory key={`${year}:${scope}:${homeRadiusKm}`} trips={trips} groups={groups} scope={scope} locale={locale} t={t} regionNames={regionNames} onOpenTrip={onOpenTrip} /> : <div className="trips-state trips-empty"><Icon name="route" /><h2>{t.noScopeTrips.replace('{scope}', scopeLabels[scope].toLowerCase())}</h2><p>{t.noScopeTripsHint}</p></div>}
+      {trips.length > 0 ? <TripHistory key={`${year}:${scope}:${homeRadiusKm}:${minimumNights}`} trips={trips} groups={groups} scope={scope} locale={locale} t={t} regionNames={regionNames} onOpenTrip={onOpenTrip} /> : <div className="trips-state trips-empty"><Icon name="route" /><h2>{t.noScopeTrips.replace('{scope}', scopeLabels[scope].toLowerCase())}</h2><p>{t.noScopeTripsHint}</p></div>}
     </>}
-    <details className="trips-method"><summary>{t.howItWorks}<Icon name="down" /></summary><p>{t.detectionHint}</p><p>{t.homeDetectionHint}</p><p>{t.destinationHint}</p><p>{t.yearHint}</p><p className="trips-attribution">{t.placeNames} <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> (CC BY 4.0).</p></details>
+    <details className="trips-method"><summary>{t.howItWorks}<Icon name="down" /></summary><p>{nightsCopy(t.detectionHint)}</p><p>{t.homeDetectionHint}</p><p>{t.destinationHint}</p><p>{t.yearHint}</p><p className="trips-attribution">{t.placeNames} <a href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a> (CC BY 4.0).</p></details>
   </div></section>
 }

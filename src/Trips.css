@@ -177,7 +177,7 @@
   .trips-page { padding-bottom: calc(var(--mobile-bottom) + 20px); overscroll-behavior: none; }
   .trips-settings { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 10px 0 18px; }
   .trips-home-controls { grid-row: auto; justify-self: end; flex-wrap: nowrap; gap: 6px; margin: 0; }
-  .trips-scope-switch { display: none; }
+  .trips-scope-switch, .trips-select.trips-minimum-nights { display: none; }
   .trips-select.trips-scope-select { display: block; min-width: 0; }
   .trips-scope-select select { width: 100%; max-width: 175px; min-width: 0; }
   .trips-home-button { width: var(--report-control-height); height: var(--report-control-height); justify-content: center; padding: 0; }

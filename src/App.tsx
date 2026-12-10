@@ -4,7 +4,7 @@ import { demoTimeline, demoStartDate, demoEndDate } from './demoTimeline'
 import { CITY_RADIUS_KM, selectPlaceEntriesYear, selectPlacesYear, type PlaceEntry } from './places'
 import type { TimelineTrip } from './trips'
 import { foreignCountryCodes } from './tripsView'
-import { demoHomeLocationStorageKey, getStoredHomeLocations, homeLocationStorageKey, type DatedHomeLocation, getStoredHomeRadius, homeRadiusForUnits, homeRadiusStorageKey, normalizeHomeRadius } from './tripSettings'
+import { getStoredMinimumNights, minimumNightsStorageKey, normalizeMinimumNights, demoHomeLocationStorageKey, getStoredHomeLocations, homeLocationStorageKey, type DatedHomeLocation, getStoredHomeRadius, homeRadiusForUnits, homeRadiusStorageKey, normalizeHomeRadius } from './tripSettings'
 import { getStoredLanguage, languageStorageKey, locales, translations, type Language } from './i18n'
 import { buildRouteSegments } from './routes'
 import { prepareTimeline, selectTimelineRange, groupTimelineSelection, adjacentRecordedDay, type TimelineDataset } from './timelineIndex'
@@ -106,6 +106,8 @@ function App() {
   const [statisticsRequested, setStatisticsRequested] = useState(false)
   const [tripsRequested, setTripsRequested] = useState(false)
   const [tripScope, setTripScope] = useState<TimelineTrip | null>(null)
+  const [minimumNights, setMinimumNights] = useState(getStoredMinimumNights)
+  useEffect(() => { try { localStorage.setItem(minimumNightsStorageKey, String(minimumNights)) } catch { /* Storage is optional. */ } }, [minimumNights])
   const [storedRadiusKm, setHomeRadiusKm] = useState(getStoredHomeRadius)
   const homeRadiusKm = homeRadiusForUnits(storedRadiusKm, distanceUnits)
   const [placeScope, setPlaceScope] = useState<PlaceScope | null>(null)
@@ -134,7 +136,7 @@ function App() {
   const [toDate, setToDate] = useState(demoEndDate)
   const fileName = edits.filename
   const [selectedPointId, setSelectedPointId] = useState<string | null>(null)
-  const { data: placeAnalysis, statistics, trips, loading: placesLoading, statisticsLoading, tripsLoading, error: placesError, retry: retryPlaces } = usePlaces(dataset, showSuspectPoints, placesRequested, statisticsRequested, tripsRequested, homeRadiusKm, homeLocations)
+  const { data: placeAnalysis, statistics, trips, loading: placesLoading, statisticsLoading, tripsLoading, error: placesError, retry: retryPlaces } = usePlaces(dataset, showSuspectPoints, placesRequested, statisticsRequested, tripsRequested, homeRadiusKm, homeLocations, minimumNights)
   useEffect(() => { try { localStorage.setItem('timeline-explorer-dark', String(isDark)) } catch { /* Storage is optional. */ } }, [isDark])
   useEffect(() => { try { localStorage.setItem(mapViewStorageKey, mapView) } catch { /* Storage is optional. */ } }, [mapView])
   useEffect(() => { try { localStorage.setItem(homeRadiusStorageKey, String(storedRadiusKm)) } catch { /* The radius also works without storage. */ } }, [storedRadiusKm])
@@ -473,7 +475,7 @@ function App() {
       )}
       {tripsRequested && <div className="trips-workspace" hidden={activeTab !== 'trips'}>
         <Suspense fallback={<div className="places-message" role="status"><span className="places-spinner" />{t.analysing}</div>}>
-          <Trips settings={reportSettings} distanceUnits={distanceUnits} data={trips} loading={tripsLoading} error={placesError ? t[placesError] : undefined} language={language} isDemo={isDemo} homeRadiusKm={homeRadiusKm} hasManualHome={homeLocations.length > 0} onEditHome={() => setHomeDialogOpen(true)} onHomeRadiusChange={changeHomeRadius} onRetry={retryPlaces} onOpenTrip={openTrip} />
+          <Trips minimumNights={minimumNights} onMinimumNightsChange={value => setMinimumNights(normalizeMinimumNights(value))} settings={reportSettings} distanceUnits={distanceUnits} data={trips} loading={tripsLoading} error={placesError ? t[placesError] : undefined} language={language} isDemo={isDemo} homeRadiusKm={homeRadiusKm} hasManualHome={homeLocations.length > 0} onEditHome={() => setHomeDialogOpen(true)} onHomeRadiusChange={changeHomeRadius} onRetry={retryPlaces} onOpenTrip={openTrip} />
         </Suspense>
       </div>}
       {statisticsRequested && <div className="statistics-workspace" hidden={activeTab !== 'statistics'}>

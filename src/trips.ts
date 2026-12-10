@@ -3,7 +3,7 @@ import type { TimelinePoint } from './timeline.ts'
 import { distanceKm } from './timeline.ts'
 import { buildRouteSegments } from './routes.ts'
 import type { PlaceAnalysis, PlaceEntry } from './places.ts'
-import { normalizeHomeRadius, type DatedHomeLocation } from './tripSettings.ts'
+import { normalizeHomeRadius, normalizeMinimumNights, type DatedHomeLocation } from './tripSettings.ts'
 import { createLocalClock } from './localClock.ts'
 
 export type TripDestination = { key: string; name: string; countryCode?: string; kind: 'city' | 'country' | 'place' | 'itinerary'; locality?: string; region?: string; lat?: number; lng?: number }
@@ -11,8 +11,8 @@ export type TripLocalityResolver = (point: Pick<TimelinePoint, 'lat' | 'lng'>, c
 export type TimelineTrip = { id: string; destination: TripDestination; category: 'destination' | 'roadtrip' | 'multi-stop'; scope: 'domestic' | 'international' | 'unknown'; hasFlight: boolean; homeKey?: string; homeCountryCode?: string; countryCodes: string[]; startTimestamp: string; endTimestamp: string; startDate: string; endDate: string; nights: number; distanceKm: number; places: TripDestination[]; pointIds: string[]; mapPointIds?: string[] }
 export type TripDestinationGroup = { destination: TripDestination; trips: TimelineTrip[]; totalNights: number; totalDistanceKm: number; lastStartDate: string }
 export type TripHome = { key: string; name?: string; countryCode?: string; startDate: string; lat: number; lng: number; recordedNights: number; explicit: boolean }
-export type TripOptions = { homeRadiusKm?: number; homes?: readonly (DatedHomeLocation & { countryCode?: string })[]; resolveCity?: (point: TimelinePoint) => Pick<PlaceEntry, 'key' | 'name' | 'countryCode'> | undefined }
-export type TripsAnalysis = { homeStatus: 'detected' | 'missing'; homeCount: number; homeRadiusKm: number; homes: TripHome[]; trips: TimelineTrip[]; groups: TripDestinationGroup[] }
+export type TripOptions = { minimumNights?: number; homeRadiusKm?: number; homes?: readonly (DatedHomeLocation & { countryCode?: string })[]; resolveCity?: (point: TimelinePoint) => Pick<PlaceEntry, 'key' | 'name' | 'countryCode'> | undefined }
+export type TripsAnalysis = { minimumNights: number; homeStatus: 'detected' | 'missing'; homeCount: number; homeRadiusKm: number; homes: TripHome[]; trips: TimelineTrip[]; groups: TripDestinationGroup[] }
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR
@@ -25,7 +25,7 @@ const CELL = HOME_RADIUS_KM / 6371
 type Night = { date: string; day: number; at: number; instant: number }
 type HomeCluster = { id: number; point: TimelinePoint; nights: Map<string, Night>; explicit: Map<string, number> }
 type HomeProfile = { at: number; cluster: HomeCluster; zone: string; recordedNights: number; explicit: boolean; manual?: { countryCode?: string } }
-const empty = (homeRadiusKm: number): TripsAnalysis => ({ homeStatus: 'missing', homeCount: 0, homeRadiusKm, homes: [], trips: [], groups: [] })
+const empty = (homeRadiusKm: number, minimumNights: number): TripsAnalysis => ({ minimumNights, homeStatus: 'missing', homeCount: 0, homeRadiusKm, homes: [], trips: [], groups: [] })
 
 function homeLabel(point: TimelinePoint): boolean {
   return /^(HOME|HJEM)$/.test(point.label.toUpperCase().replace(/[ _-]/g, ''))
@@ -299,6 +299,7 @@ function homeProfiles(points: TimelinePoint[], calendar: ReturnType<typeof calen
  * its normal recording gaps. */
 export function buildTrips(points: TimelinePoint[], allPoints: TimelinePoint[], places: PlaceAnalysis, resolveLocality?: TripLocalityResolver, options: TripOptions = {}): TripsAnalysis {
   const homeRadiusKm = normalizeHomeRadius(options.homeRadiusKm)
+  const minimumNights = normalizeMinimumNights(options.minimumNights)
   const calendar = calendarTools()
   const first = points[0]
   const manualProfiles: HomeProfile[] = first ? (options.homes ?? []).map(home => {
@@ -316,7 +317,7 @@ export function buildTrips(points: TimelinePoint[], allPoints: TimelinePoint[], 
   const manualStart = manualProfiles[0]?.at ?? Infinity
   const profiles = manualStart <= Date.parse(first?.timestamp ?? '') ? manualProfiles
     : [...homeProfiles(points, calendar).filter(home => home.at < manualStart), ...manualProfiles]
-  if (!profiles.length) return empty(homeRadiusKm)
+  if (!profiles.length) return empty(homeRadiusKm, minimumNights)
   const cityForPoint = new Map<string, PlaceEntry>()
   const countryForPoint = new Map<string, PlaceEntry>()
   if (!options.resolveCity) for (const city of places.cities) for (const id of city.pointIds) cityForPoint.set(id, city)
@@ -420,7 +421,7 @@ export function buildTrips(points: TimelinePoint[], allPoints: TimelinePoint[], 
     const startDate = calendar.local(trip.departure, trip.home.zone).date
     const endDate = calendar.local(arrival.time, trip.home.zone).date
     const nights = Math.round((Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / DAY)
-    if (nights < 2) return
+    if (nights < minimumNights) return
     // The visit anchor can precede departure by a night. Retain that original
     // home coordinate, but not earlier drift/errands covered by its home stay.
     const selected = [points[trip.start.index]!, ...points.slice(trip.start.index + 1, arrival.index + 1).filter(point => Date.parse(point.timestamp) >= trip.departure)]
@@ -629,5 +630,5 @@ export function buildTrips(points: TimelinePoint[], allPoints: TimelinePoint[], 
     group.totalDistanceKm += trip.distanceKm
     groups.set(trip.destination.key, group)
   }
-  return { homeStatus: 'detected', homeCount: new Set(homes.map(home => home.key)).size, homeRadiusKm, homes, trips, groups: [...groups.values()] }
+  return { minimumNights, homeStatus: 'detected', homeCount: new Set(homes.map(home => home.key)).size, homeRadiusKm, homes, trips, groups: [...groups.values()] }
 }

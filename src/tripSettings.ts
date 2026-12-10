@@ -1,6 +1,19 @@
 import { KM_PER_MILE, type DistanceUnits } from './formatting.ts'
 
 export const DEFAULT_HOME_RADIUS_KM = 25
+export const DEFAULT_MINIMUM_NIGHTS = 2
+export const minimumNightsOptions = [1, 2, 3] as const
+export const minimumNightsStorageKey = 'timeline-explorer-trip-minimum-nights'
+
+export function normalizeMinimumNights(value: unknown): number {
+  const nights = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN
+  return minimumNightsOptions.some(option => option === nights) ? nights : DEFAULT_MINIMUM_NIGHTS
+}
+
+export function getStoredMinimumNights(): number {
+  try { return normalizeMinimumNights(localStorage.getItem(minimumNightsStorageKey)) }
+  catch { return DEFAULT_MINIMUM_NIGHTS }
+}
 export const HOME_RADIUS_OPTIONS = [10, 25, 50] as const
 export const homeRadiusOptionsKm: Record<DistanceUnits, readonly number[]> = {
   metric: HOME_RADIUS_OPTIONS,

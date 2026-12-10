@@ -2,7 +2,7 @@
 
 A Google Maps Timeline viewer for exploring your Google Location History on an interactive map. Import Timeline or Google Takeout JSON exports, view travel statistics, and merge exports locally in your browser.
 
-[![Google Maps Timeline viewer showing some of my personal data across europe over the last 10 years](docs/images/timeline-map.png)](https://knukev.github.io/Timeline_explorer/)
+[![Timeline Explorer showing recorded routes on the globe](docs/images/timeline-map.png)](https://knukev.github.io/Timeline_explorer/)
 
 <!-- To replace these screenshots, see docs/SCREENSHOTS.md. -->
 
@@ -16,7 +16,7 @@ Your file stays in browser memory and is never uploaded to GitHub. Refreshing th
 ## Explore your history
 
 - **Map** shows routes for a day or date range. Dashed lines mark flights.
-- **Trips** groups domestic and international journeys with at least two nights away. The default home radius is 25 km or 15 mi, depending on your distance units. A recorded return to the home area ends the trip. Use **Set home location** next to **Home area** to place a pin on the map. Choose **Entire history** or set an **Applies from** date. If you have moved, add a pin and start date for each home. Each pin applies until the next start date, and earlier dates use automatic home detection. Your choices are saved in your browser.
+- **Trips** groups domestic and international journeys with a minimum of 1, 2 or 3 nights away (default: 2). The default home radius is 25 km or 15 mi, depending on your distance units. A recorded return to the home area ends the trip. Use **Set home location** next to **Home area** to place a pin on the map. Choose **Entire history** or set an **Applies from** date. If you have moved, add a pin and start date for each home. Each pin applies until the next start date, and earlier dates use automatic home detection. Your choices are saved in your browser.
 - **Places** ranks countries and cities by recorded days. Click tiles to show movement in the selected area. Places with fewer than 10 points are in a collapsible section at the bottom.
 - **Statistics** shows monthly distance, a calendar coloured by distance, movement by time of day, recognised transport by distance or recorded travel time, and your most frequent routes between cities. **Under your own power** combines walking, running and cycling distance, compared with a lap around the Moon. These are estimates from recognised records; transport coverage is shown below the bars.
 
@@ -52,29 +52,38 @@ Install **Node.js 24 with npm**, clone this repository or extract the ZIP, then 
 
 ## Screenshots & Feature Highlights
 
-Below are previews of the main views in Timeline Explorer:
-
 ### Interactive Map View
 
-Filter travel history by custom date ranges, view location quality, and trace flight routes (dashed lines) alongside ground travel.
-![Map view showing over 278,000 km of travel across the world in the last 10 years](docs/images/timeline-map1.png)
+Explore routes on the map or globe. Filter by date range; dashed lines mark flights.
+
+![Map view showing recorded routes and flights](docs/images/timeline-map1.png)
+![Globe view showing recorded routes and flights](docs/images/timeline-map.png)
 
 ### Trip Detection
 
-Automatically detects completed domestic and international trips with at least two nights away from home. Cards group journeys by country and display multi-stop itineraries.
+Find domestic and international trips, grouped by country. On desktop, choose a minimum of 1, 2 or 3 nights away.
+
 ![Trips overview showing international trips, countries and nights away](docs/images/trips.png)
 
 ### Places & Location Ranks
 
-Countries, administrative areas and named places each count once per local calendar day with a matching record, including pass-through points. Select a card to see those points on the map. Filter areas by country and search for recorded area or place names.
+Rank countries, areas and places by recorded days. Select a place to see its points or heatmap.
 
 ![Places view showing country and city rankings by day](docs/images/places.png)
+![Recorded location points in Oslo](docs/images/place-points.png)
 
-### Travel Statistics - Total Stats, Monthly Overview, Activity Calendar and Transport Stats
+### Travel Statistics
 
 Visualize total recorded distance, monthly travel patterns, time-of-day activity levels, daily distance intensity across the calendar year, transport mode breakdowns with distance, human-powered travel distance compared against a lap around the Moon, and your most traveled routes.
+
 ![Statistics view showing total distance, monthly bar charts, and daily movement clock](docs/images/statistics1.png)
 ![Statistics breakdown with distance calendar, transport types, and human-powered distance comparison](docs/images/statistics2.png)
+
+### Animation
+
+Preview and export a video of a selected date range with different camera and format options.
+
+![Animation preview with camera controls and video export](docs/images/animate.png)
 
 ## Mobile screenshots
 
@@ -87,7 +96,7 @@ Visualize total recorded distance, monthly travel patterns, time-of-day activity
   <tr>
     <td width="33%"><img src="docs/images/mobile/mobile_places.jpg" width="100%" alt="Places grid on iPhone"></td>
     <td width="33%"><img src="docs/images/mobile/mobile_stats1.jpg" width="100%" alt="Statistics overview on iPhone"></td>
-    <td width="33%"><img src="docs/images/mobile/mobile_stats2.jpg" width="100%" alt="Travel statistics and activity charts on iPhone"></td>
+    <td width="33%"><img src="docs/images/mobile/mobile_animate.jpg" width="100%" alt="Animation preview and video export on iPhone"></td>
   </tr>
 </table>
 

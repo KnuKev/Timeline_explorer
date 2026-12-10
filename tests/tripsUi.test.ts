@@ -24,13 +24,26 @@ function foreignTrip(id: string, city = madrid, startDate = '2025-01-10'): Timel
 
 function analysis(trips: TimelineTrip[] = [trip('second', cabin, '2024-12-28', '2025-01-02'), trip('first')]): TripsAnalysis {
   return {
-    homeStatus: 'detected', homeCount: 1, homeRadiusKm: 25,
+    minimumNights: 2, homeStatus: 'detected', homeCount: 1, homeRadiusKm: 25,
     homes: [{ key: 'home', name: 'Home village', countryCode: 'NO', startDate: '2024-01-01', lat: 59.9, lng: 10.5, recordedNights: 32, explicit: false }],
     trips, groups: [],
   }
 }
 
 const callbacks = { onRetry() {}, onOpenTrip() {}, onHomeRadiusChange() {} }
+
+test('minimum-night dropdown and copy reflect the selected threshold in both languages', () => {
+  for (const language of ['en', 'nb'] as const) for (const minimumNights of [1, 2, 3]) {
+    const html = renderToStaticMarkup(createElement(Trips, { ...callbacks, onMinimumNightsChange() {}, data: { ...analysis(), minimumNights }, loading: false, language, homeRadiusKm: 25, minimumNights }))
+    const word = language === 'en' ? minimumNights === 1 ? 'night' : 'nights' : minimumNights === 1 ? 'natt' : 'netter'
+    assert.match(html, new RegExp(`<option value="${minimumNights}" selected="">${minimumNights} ${word}</option>`))
+    assert(html.includes(`${language === 'en' ? 'at least' : 'minst'} ${minimumNights} ${word}`))
+    assert.doesNotMatch(html, /\{nights\}/)
+  }
+  const stale = renderToStaticMarkup(createElement(Trips, { ...callbacks, data: analysis(), loading: false, language: 'en', homeRadiusKm: 25, minimumNights: 1 }))
+  assert.match(stale, /role="status"/)
+  assert.doesNotMatch(stale, /class="trips-hero"/)
+})
 function render(data: TripsAnalysis | null = analysis(), language: 'nb' | 'en' = 'en', homeRadiusKm = 25) {
   return renderToStaticMarkup(createElement(Trips, { ...callbacks, data, loading: false, language, homeRadiusKm }))
 }
@@ -190,7 +203,7 @@ test('missing home, no qualifying trips and no data are distinct states', () => 
   const missingHome = render({ ...analysis([]), homeStatus: 'missing', homeCount: 0, homes: [] })
   assert.match(missingHome, /No home found in this file/)
   assert.doesNotMatch(missingHome, /trips-overview|trips-recent-list/)
-  assert.match(render(analysis([])), /No trips with two nights away yet/)
+  assert.match(render(analysis([])), /No trips with 2 nights away yet/)
   assert.match(render(null), /Import a Timeline file/)
 })
 

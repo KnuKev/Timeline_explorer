@@ -8,7 +8,7 @@
 | --- | --- |
 | `timeline-map.png` | Map overview of the demo journey |
 | `statistics.png` | Travel statistics and charts |
-| `trips.png` | Detected demo trip |
+| `trips.png` | Trips overview with minimum nights and home area controls |
 
 Keeping these filenames updates the existing README images automatically after you commit and push them. Aim for less than 1 MB per image when practical.
 
@@ -31,4 +31,4 @@ Save the six iPhone JPEGs in `docs/images/mobile/` with these filenames. The REA
 | `mobile_trips.jpg` | Trips |
 | `mobile_places.jpg` | Places |
 | `mobile_stats1.jpg` | Statistics overview |
-| `mobile_stats2.jpg` | More statistics |
+| `mobile_animate.jpg` | Animation preview and video export |

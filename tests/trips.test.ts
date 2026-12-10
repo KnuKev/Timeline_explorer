@@ -43,6 +43,19 @@ test('Friday to Sunday is two nights; selection uses original home anchors and m
   assert.equal(JSON.stringify(points), before)
 })
 
+test('minimum nights includes one-night trips and excludes stays below each selected threshold', () => {
+  const start = Date.parse('2025-07-04T08:00:00Z')
+  for (const nights of [1, 2, 3]) {
+    const points = [home('out', iso(start - DAY), iso(start)), visit('away', iso(start + HOUR), iso(start + nights * DAY + HOUR), 60.4, 11.2), home('back', iso(start + nights * DAY + 2 * HOUR), iso(start + (nights + 1) * DAY))]
+    for (const minimumNights of [1, 2, 3]) {
+      const result = buildTrips(points, points, placesFor(points), undefined, { minimumNights, homes: [{ lat: 59.91, lng: 10.7, from: '' }] })
+      assert.equal(result.minimumNights, minimumNights)
+      assert.equal(result.trips.length, nights >= minimumNights ? 1 : 0, `${nights} nights, minimum ${minimumNights}`)
+      if (result.trips.length) assert.equal(result.trips[0]!.nights, nights)
+    }
+  }
+})
+
 test('a selected home detects trips without inferred home visits and supplies the home country', () => {
   const points = weekend().map(item => item.label === 'Home' ? { ...item, label: 'Visited place' } : item)
   const places = placesFor(points, [{ key: 'NO:hotel', name: 'Hotel', countryCode: 'NO', ids: ['hotel'] }])
