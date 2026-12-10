@@ -6,8 +6,8 @@
 
 | File | View |
 | --- | --- |
-| `timeline-map1.png` | Flat map preview at the top of the README |
-| `timeline-map.png` | Globe view under Interactive Map View |
+| `timeline-map.png` | Globe preview at the top of the README |
+| `timeline-map1.png` | Flat map under Interactive Map View |
 | `statistics1.png`, `statistics2.png` | Travel statistics and charts |
 | `trips.png` | Trips overview with minimum nights and home area controls |
 | `places.png`, `place-points.png` | Place rankings and recorded points |

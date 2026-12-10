@@ -2,7 +2,7 @@
 
 A Google Maps Timeline viewer for exploring your Google Location History on an interactive map. Import Timeline or Google Takeout JSON exports, view travel statistics, and merge exports locally in your browser.
 
-[![Timeline Explorer showing recorded routes on the map](docs/images/timeline-map1.png)](https://knukev.github.io/Timeline_explorer/)
+[![Timeline Explorer showing recorded routes and flights on the globe](docs/images/timeline-map.png)](https://knukev.github.io/Timeline_explorer/)
 
 <!-- To replace these screenshots, see docs/SCREENSHOTS.md. -->
 
@@ -55,7 +55,7 @@ Install **Node.js 24 with npm**, clone this repository or extract the ZIP, then 
 
 Explore routes on the map or globe. Filter by date range; dashed lines mark flights.
 
-![Globe view showing recorded routes and flights](docs/images/timeline-map.png)
+![Map view showing recorded routes and flights](docs/images/timeline-map1.png)
 
 ### Trip Detection
 
