@@ -40,7 +40,7 @@ Routes, flights, visited places, and other location points appear in separate fo
 
 ## Animation
 
-Use **Animate** to export a date range on a flat map or globe. Choose **Overview**, **Follow** or **Hard attach**. Custom camera windows use hours or days, with flight lookahead set to 3 hours by default.
+Use **Animate** to export a date range on a flat map or globe. Transport icons in the leading point are optional and off by default. Choose **Overview**, **Follow** or **Hard attach**. Custom camera windows use hours or days, with flight lookahead set to 3 hours by default.
 
 Export at **720p** or **1080p**, with an estimated file size shown before export.
 
@@ -101,5 +101,5 @@ Animate routes on a flat map or globe, with adjustable camera and export options
 
 ## Credits
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Globe and video maps from [OpenFreeMap](https://openfreemap.org/) / © [OpenMapTiles](https://openmaptiles.org/). Place names from [GeoNames](https://www.geonames.org/) (CC BY 4.0). Country outlines from Natural Earth via `world-atlas`. Low-zoom land cover from [Natural Earth I with Shaded Relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-natural-earth-1/). [Roboto font license](public/fonts/OFL.txt).
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Globe and video maps from [OpenFreeMap](https://openfreemap.org/) / © [OpenMapTiles](https://openmaptiles.org/). Place names from [GeoNames](https://www.geonames.org/) (CC BY 4.0). Country outlines and coastline reference data from Natural Earth via `world-atlas`. Low-zoom land cover from [Natural Earth I with Shaded Relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-natural-earth-1/). [Roboto font license](public/fonts/OFL.txt).
 

@@ -1,5 +1,5 @@
 const nb = {
-  title: 'Reiser', intro: 'Fullførte reiser med minst {nights} borte.',
+  title: 'Reiser',
   sample: 'Eksempeldata', year: 'Avreiseår', all: 'Hele historikken', overview: 'Reiseoversikt',
   domestic: 'Innlands', international: 'Utlands', unknownScope: 'Uavklart', tripScope: 'Reisekategori',
   setHomeLocation: 'Velg hjemsted', editHomeLocation: 'Endre hjemsted',
@@ -36,7 +36,7 @@ const nb = {
 }
 
 const en: Record<keyof typeof nb, string> = {
-  title: 'Trips', intro: 'Completed trips with at least {nights} away.',
+  title: 'Trips',
   sample: 'Sample data', year: 'Departure year', all: 'All time', overview: 'Trip overview',
   domestic: 'Domestic', international: 'International', unknownScope: 'Unclassified', tripScope: 'Trip category',
   setHomeLocation: 'Set home location', editHomeLocation: 'Edit home location',

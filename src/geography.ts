@@ -7,7 +7,7 @@ type IndexedPolygon = { country: CountryFeature; rings: IndexedRing[]; west: num
 
 const CELL_DEGREES = 5
 const LATITUDE_BAND_DEGREES = 0.25
-const COAST_TOLERANCE_KM = 2
+export const COAST_TOLERANCE_KM = 2
 const MAX_COORDINATE_CACHE_SIZE = 8_192
 
 function indexRing(points: Ring): IndexedRing {
@@ -64,7 +64,7 @@ function boundaryDistanceKm(lat: number, lng: number, ring: IndexedRing, maximum
 
 // Index each island separately: an overseas island must not enlarge the mainland's
 // search box. Exact land matches always win over the small coastal GPS tolerance.
-export function createCountryLookup(features: CountryFeature[], cellDegrees = CELL_DEGREES, coastToleranceKm = COAST_TOLERANCE_KM) {
+export function createCountryLookup(features: CountryFeature[], cellDegrees = CELL_DEGREES, defaultCoastToleranceKm = COAST_TOLERANCE_KM) {
   const cellKey = (lat: number, lng: number) => `${Math.floor(lat / cellDegrees)}:${Math.floor(lng / cellDegrees)}`
   const grid = new Map<string, IndexedPolygon[]>()
   const cache = new Map<string, CountryFeature | undefined>()
@@ -101,9 +101,11 @@ export function createCountryLookup(features: CountryFeature[], cellDegrees = CE
     }
   }
 
-  return (lat: number, lng: number): CountryFeature | undefined => {
+  // Optional per-query margins reuse the same geometry index for land, coastal
+  // uncertainty and offshore checks. Keep their coordinate caches separate.
+  return (lat: number, lng: number, coastToleranceKm = defaultCoastToleranceKm): CountryFeature | undefined => {
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return undefined
-    const key = `${lat}:${lng}`
+    const key = `${lat}:${lng}:${coastToleranceKm}`
     if (cache.has(key)) return cache.get(key)
     const candidates = grid.get(cellKey(lat, lng)) ?? []
     for (const polygon of candidates) {

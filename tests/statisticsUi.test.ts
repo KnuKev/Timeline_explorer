@@ -104,16 +104,16 @@ test('statistics loading and errors do not present stale charts as current resul
 test('transport shows recognised categories and makes incomplete coverage explicit', () => {
   const english = render().match(/<article class="statistics-card statistics-transport">([\s\S]*?)<\/article>/)?.[1]
   assert.ok(english)
-  assert.equal((english.match(/class="statistics-transport-row /g) ?? []).length, 3)
+  assert.equal((english.match(/class="statistics-transport-row /g) ?? []).length, 4)
   assert.match(english, /aria-label="Show transport by distance or time"/)
   assert.match(english, /aria-pressed="true"[^>]*>km/)
   assert.match(english, /aria-pressed="false"[^>]*>Hours/)
-  for (const label of ['Flights', 'Car / bus', 'Train / tram / metro', '200 km', '98% of estimated distance', '5 km is outside this breakdown']) assert.ok(english.includes(label), label)
+  for (const label of ['Flights', 'Car / bus', 'Train / tram / metro', 'Boat / ferry', '200 km', '98% of estimated distance', '5 km is outside this breakdown']) assert.ok(english.includes(label), label)
   assert.match(english, /<details[^>]*><summary>About the categories/)
   assert.doesNotMatch(english, /transport-unknown/);
   assert.match(english, /not your total travel/)
   const norwegian = render(fixture(), 'nb')
-  for (const label of ['Bil / buss', 'Tog / trikk / metro', 'utenfor fordelingen', '>Timer<']) assert.ok(norwegian.includes(label), label)
+  for (const label of ['Bil / buss', 'Tog / trikk / metro', 'Båt / ferge', 'utenfor fordelingen', '>Timer<']) assert.ok(norwegian.includes(label), label)
 })
 
 test('transport handles a stationary period without NaN bars or implied travel', () => {
@@ -122,7 +122,7 @@ test('transport handles a stationary period without NaN bars or implied travel',
   const html = render(data).match(/<article class="statistics-card statistics-transport">([\s\S]*?)<\/article>/)?.[1]
   assert.ok(html)
   assert.match(html, /No travel distance recorded in this period/)
-  assert.equal((html.match(/style="width:0%"/g) ?? []).length, 3)
+  assert.equal((html.match(/style="width:0%"/g) ?? []).length, 4)
   assert.doesNotMatch(html, /NaN|Infinity/)
 })
 

@@ -20,7 +20,7 @@ const journey = (mode?: TransportMode, extra: Partial<TimelineActivity> = {}) =>
 }
 
 test('transport distances use accepted geometry, while explicit journey intervals supply recorded time', () => {
-  for (const mode of ['flight', 'road', 'rail'] as const) {
+  for (const mode of ['flight', 'road', 'rail', 'ferry'] as const) {
     const points = journey(mode, { distanceKm: 100, confidence: 0.95 })
     const route = buildRouteSegments(points)
     const stats = buildTransportStatistics(points, points, route)
@@ -32,8 +32,8 @@ test('transport distances use accepted geometry, while explicit journey interval
   }
 })
 
-test('walking, cycling, ferry and motorcycle records belong to the other/unclassified group', () => {
-  for (const [mode, sourceType] of [['walking', 'RUNNING'], ['cycling', 'ON_BICYCLE'], ['ferry', 'IN_FERRY'], ['road', 'MOTORCYCLING']] as const) {
+test('walking, cycling and motorcycle records belong to the other/unclassified group', () => {
+  for (const [mode, sourceType] of [['walking', 'RUNNING'], ['cycling', 'ON_BICYCLE'], ['road', 'MOTORCYCLING']] as const) {
     const points = [point('a', '2025-05-01T10:00:00Z'), point('b', '2025-05-01T11:00:00Z', 59.94, 10.7)]
     attach(points, mode, 0, 1, { sourceType })
     const stats = buildTransportStatistics(points)
@@ -329,6 +329,7 @@ test('human-powered distance combines recorded walking, running and cycling with
       { category: 'flight', distanceKm: 0, minutes: 0 },
       { category: 'road', distanceKm: 0, minutes: 0 },
       { category: 'rail', distanceKm: 0, minutes: 0 },
+      { category: 'ferry', distanceKm: 0, minutes: 0 },
       { category: 'unknown', distanceKm: distanceKm(points), minutes: 60 },
     ])
     assert.deepEqual(stats.byYear['2025'], stats.all)

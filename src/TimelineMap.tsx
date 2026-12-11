@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleMarker, MapContainer, Pane, Popup, TileLayer, useMap } from 'react-leaflet'
+import { CircleMarker, MapContainer, Marker, Pane, Popup, TileLayer, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import type { GeoJsonObject } from 'geojson'
 import type { CountryFeature } from './places'
@@ -11,6 +11,7 @@ import type { RouteSegment } from './routes'
 import { createPointSpatialIndex, createRouteGeometry, longitudeNear, projectLocation, shortestLongitudeRange, worldRectsForBounds } from './mapSpatial'
 import { MIN_MAP_ZOOM, POINTS_MIN_ZOOM, getMapColors } from './mapAppearance'
 import Icon from './Icon'
+import { TRANSPORT_MARKER_SIZE, transportMarkerSvg } from './transportIcons'
 import MapLandCover from './MapLandCover'
 import { addSmoothWheelZoom } from './leafletWheelZoom'
 import { createHeatColorRamp, createHeatKernel, drawCityHeatmap, type HeatCell } from './cityHeatmap'
@@ -461,6 +462,7 @@ function PlaybackCamera({ view }: { view: FollowView }) {
 function PlaybackHead({ playback, points, isDark }: { playback: JourneyPlayback; points: TimelinePoint[]; isDark: boolean }) {
   const map = useMap()
   const tail = useMemo(() => [playback.tail], [playback.tail])
+  const icon = useMemo(() => L.divIcon({ html: transportMarkerSvg(playback.transport, isDark), className: 'animation-head-marker', iconSize: [TRANSPORT_MARKER_SIZE, TRANSPORT_MARKER_SIZE], iconAnchor: [TRANSPORT_MARKER_SIZE / 2, TRANSPORT_MARKER_SIZE / 2] }), [playback.transport, isDark])
   useEffect(() => {
     if (playback.view || playback.follow || !points.length) return
     const bounds = L.latLngBounds(points.map(point => [point.lat, longitudeNear(point.lng, points[0]!.lng)] as [number, number]))
@@ -565,11 +567,9 @@ function PlaybackHead({ playback, points, isDark }: { playback: JourneyPlayback;
     }
     return () => { stopPlaybackCamera(map) }
   }, [map, points, playback.ending, playback.playing])
-  const color = getMapColors(isDark).route
   return <>
     <RouteLayer continuous segments={tail} isDark={isDark} active />
-    <CircleMarker center={[playback.point.lat, longitudeNear(playback.point.lng, map.getCenter().lng)]} radius={7}
-      interactive={false} pathOptions={{ color: isDark ? '#1c2029' : '#fff', weight: 2.5, fillColor: color, fillOpacity: 1 }} />
+    <Marker position={[playback.point.lat, longitudeNear(playback.point.lng, map.getCenter().lng)]} icon={icon} interactive={false} keyboard={false} />
   </>
 }
 

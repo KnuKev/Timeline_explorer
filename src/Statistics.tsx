@@ -64,6 +64,7 @@ const TransportChart = memo(function TransportChart({ period, language, t, dista
     { category: 'flight', label: t.transportFlight, icon: 'plane' },
     { category: 'road', label: t.transportRoad, icon: 'car' },
     { category: 'rail', label: t.transportRail, icon: 'train' },
+    { category: 'ferry', label: t.transportFerry, icon: 'boat' },
   ] as const
   const rows = categories.map(row => {
     const entry = period.transport?.find(entry => entry.category === row.category)

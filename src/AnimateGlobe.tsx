@@ -3,10 +3,10 @@ import type { FollowView, PlaybackJourney } from './journeyPlayback'
 import type { RouteSegment } from './routes'
 import { createVideoBasemap } from './videoBasemap'
 import type { Language } from './i18n'
-import type { TimelinePoint } from './timeline'
+import type { TimelinePoint, TransportMode } from './timeline'
 
 export default function AnimateGlobe({ journey, view, frame, dark, language }: {
-  journey: PlaybackJourney; view: FollowView; frame: { chunk: number; point: TimelinePoint; tail: RouteSegment }; dark: boolean; language: Language
+  journey: PlaybackJourney; view: FollowView; frame: { chunk: number; point: TimelinePoint; tail: RouteSegment; transport?: TransportMode }; dark: boolean; language: Language
 }) {
   const container = useRef<HTMLDivElement>(null)
   const current = useRef({ view, frame })
@@ -28,7 +28,7 @@ export default function AnimateGlobe({ journey, view, frame, dark, language }: {
         while (pending && !activeSignal.aborted) {
           pending = false
           const sample = current.current
-          await activeMap.draw(sample.view, { routes: [...journey.chunks.slice(0, sample.frame.chunk), sample.frame.tail], point: sample.frame.point })
+          await activeMap.draw(sample.view, { routes: [...journey.chunks.slice(0, sample.frame.chunk), sample.frame.tail], point: sample.frame.point, transport: sample.frame.transport })
         }
       } catch { if (!activeSignal.aborted) setFailed(true) }
       finally { if (activeMap === map) drawing = false }

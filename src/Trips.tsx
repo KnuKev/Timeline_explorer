@@ -174,7 +174,6 @@ export default function Trips({ settings, data, loading, error, language, isDemo
       {years.length > 0 && <label className="report-period"><span>{t.year}</span><select value={year} onChange={event => setYear(event.target.value)}><option value="all">{t.all}</option>{years.map(candidate => <option key={candidate} value={candidate}>{Number(candidate)}</option>)}</select></label>}
       {settings}
     </header>
-    <p className="trips-intro">{nightsCopy(t.intro)}</p>
     <div className="trips-settings">
       <p className="trips-radius-hint" id={radiusHintId}>{t.radiusHint.replace('{radius}', formatLargeDistance(homeRadiusKm, locale, distanceUnits))}</p>
       <div ref={scopeSwitch} className="trips-scope-switch report-switch sliding-indicator" role="group" aria-label={t.tripScope}>

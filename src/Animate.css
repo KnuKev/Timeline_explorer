@@ -113,3 +113,6 @@
 .animate-choice[data-options="3"] button { padding-inline: 4px; font-size: 11px; white-space: nowrap; }
 
 .video-size-estimate { margin: 0; color: var(--text-secondary); font-size: 12px; }
+
+.animation-head-marker { background: transparent; border: 0; pointer-events: none; }
+.animation-head-marker svg { display: block; }

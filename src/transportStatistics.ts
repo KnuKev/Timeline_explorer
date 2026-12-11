@@ -2,8 +2,9 @@ import tzLookup from 'tz-lookup'
 import { buildRouteSegments, type RouteAnalysis } from './routes.ts'
 import { pointDateKeys } from './pointDates.ts'
 import { distanceKm, type TimelineActivity, type TimelinePoint, type TransportMode } from './timeline.ts'
+import { createWaterTransportLookup } from './waterTransport.ts'
 
-export type TransportCategory = 'flight' | 'road' | 'rail' | 'unknown'
+export type TransportCategory = 'flight' | 'road' | 'rail' | 'ferry' | 'unknown'
 export type TransportTotal = { category: TransportCategory; distanceKm: number; minutes: number }
 export type TransportStatistics = {
   all: TransportTotal[]
@@ -12,13 +13,13 @@ export type TransportStatistics = {
   humanPoweredByYear: Record<string, number>
 }
 
-const CATEGORIES: TransportCategory[] = ['flight', 'road', 'rail', 'unknown']
+const CATEGORIES: TransportCategory[] = ['flight', 'road', 'rail', 'ferry', 'unknown']
 const HOUR_MS = 3_600_000
 const MAX_OBSERVED_GAP_MS = 30 * 60_000
 const SPEED_LIMITS: Record<TransportMode, number> = { flight: 1500, road: 220, rail: 360, walking: 25, cycling: 80, ferry: 120 }
 const empty = (): TransportTotal[] => CATEGORIES.map(category => ({ category, distanceKm: 0, minutes: 0 }))
 type Evidence = { activity: TimelineActivity; start: number; end: number; selectedStart: boolean; selectedEnd: boolean }
-type SpanEvidence = { category: TransportCategory; humanPowered: boolean; speedLimit: number; timed: boolean; missingAnchor: boolean; impossible: boolean }
+type SpanEvidence = { category: TransportCategory; mode?: TransportMode; humanPowered: boolean; speedLimit: number; timed: boolean; missingAnchor: boolean; impossible: boolean }
 type Span = { start: number; end: number; groups: SpanEvidence[] }
 type Slice = { start: number; end: number; evidence?: Span }
 
@@ -35,7 +36,7 @@ function categoryOf(activity: TimelineActivity): TransportCategory {
   // The route parser's broad road category also contains motorcycles. They
   // should not appear under the narrower car/bus label used by this report.
   if (/motorcycl/i.test(activity.sourceType ?? '')) return 'unknown'
-  return activity.mode === 'flight' || activity.mode === 'road' || activity.mode === 'rail' ? activity.mode : 'unknown'
+  return activity.mode === 'flight' || activity.mode === 'road' || activity.mode === 'rail' || activity.mode === 'ferry' ? activity.mode : 'unknown'
 }
 
 /** Turn canonical activity records into disjoint evidence spans. A mode is not
@@ -72,11 +73,12 @@ function activitySpans(points: TimelinePoint[], allPoints: TimelinePoint[]): Spa
     const missingAnchor = !entry.selectedStart || !entry.selectedEnd
     const supported = !missingAnchor && plausible
     const category = supported ? categoryOf(activity) : 'unknown'
+    const mode = supported && hasUsableConfidence(activity) ? activity.mode : undefined
     const humanPowered = supported && hasUsableConfidence(activity) && (activity.mode === 'walking' || activity.mode === 'cycling')
     // The duration can remain meaningful when the mode confidence is low.
     // A stationary record or a rejected/missing activity anchor cannot supply it.
     const timed = supported && activity.distanceKm >= 0.03
-    const group = { category, humanPowered, timed, speedLimit, missingAnchor, impossible: !plausible }
+    const group = { category, mode, humanPowered, timed, speedLimit, missingAnchor, impossible: !plausible }
     const key = JSON.stringify(group)
     events.push({ time: start, delta: 1, key, group }, { time: end, delta: -1, key, group })
   }
@@ -140,6 +142,32 @@ function slicesBetween(spans: Span[], start: number, end: number): Slice[] {
   }
   if (cursor < end) slices.push({ start: cursor, end })
   return slices
+}
+
+/** Reuse the report's confidence, anchor and speed checks for animation icons.
+ * Walking and cycling remain available here even though the report groups them
+ * separately. An unsupported or mixed interval keeps the ordinary point marker. */
+export function createTransportModeLookup(points: TimelinePoint[]) {
+  const spans = activitySpans(points, points)
+  const modeIn = (span: Span, speed: number): TransportMode | undefined => {
+    if (span.groups.some(group => group.missingAnchor)) return undefined
+    const candidates = span.groups.filter(group => !group.impossible && speed <= group.speedLimit)
+    const mode = candidates[0]?.mode
+    return mode && candidates.every(group => group.mode === mode) ? mode : undefined
+  }
+  return (start: number, end: number, kilometers: number, fallback?: TransportMode): TransportMode | undefined => {
+    if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) return undefined
+    if (start === end) {
+      const span = spans[firstSpan(spans, start)]
+      return span && span.start <= start ? modeIn(span, 0) : fallback
+    }
+    const slices = slicesBetween(spans, start, end)
+    if (!slices.some(slice => slice.evidence)) return fallback
+    const speed = kilometers * HOUR_MS / (end - start)
+    const modes = slices.map(slice => slice.evidence ? modeIn(slice.evidence, speed) : undefined)
+    const mode = modes[0]
+    return mode && modes.every(candidate => candidate === mode) ? mode : undefined
+  }
 }
 
 /** Aggregate only accepted route geometry. Distance follows the arrival's local
@@ -213,6 +241,7 @@ export function buildTransportStatistics(points: TimelinePoint[], allPoints: Tim
   }
 
   const spans = activitySpans(points, allPoints)
+  const waterTransport = createWaterTransportLookup(route.segments, points)
   for (const segment of route.segments) {
     for (let index = 1; index < segment.points.length; index++) {
       const previous = segment.points[index - 1]!
@@ -243,7 +272,8 @@ export function buildTransportStatistics(points: TimelinePoint[], allPoints: Tim
       }
       if (!Number.isFinite(elapsed) || elapsed < 0) { addDistance('unknown', kilometers, year); continue }
       const hasEvidence = slices.some(slice => slice.evidence)
-      const categoryFor = (slice: Slice): TransportCategory => slice.evidence
+      const inferredBoat = waterTransport(previous, current)
+      const categoryFor = (slice: Slice): TransportCategory => inferredBoat ? 'ferry' : slice.evidence
         ? spanCategory(slice.evidence, speed)
         : hasEvidence ? 'unknown' : fallback
       const categories = new Set(slices.map(categoryFor))
@@ -254,7 +284,7 @@ export function buildTransportStatistics(points: TimelinePoint[], allPoints: Tim
       // This is a separate view of the same geometry: it stays in the existing
       // unknown transport bucket. Do not infer a human mode from speed alone or
       // apportion sparse edges that cross unsupported or motorised intervals.
-      if (slices.length > 0 && slices.every(slice => slice.evidence && spanIsHumanPowered(slice.evidence, speed))) {
+      if (!inferredBoat && slices.length > 0 && slices.every(slice => slice.evidence && spanIsHumanPowered(slice.evidence, speed))) {
         addHumanPoweredDistance(kilometers, year)
       }
       const observed = !segment.estimated && elapsed <= MAX_OBSERVED_GAP_MS && kilometers >= 0.03 && speed >= 1

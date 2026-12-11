@@ -3,11 +3,12 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import type { FollowView } from './journeyPlayback'
 import type { RouteSegment } from './routes'
-import type { TimelinePoint } from './timeline'
+import type { TimelinePoint, TransportMode } from './timeline'
 import type { Language } from './i18n'
 import { globePoints, globeRoutes } from './globeGeometry'
 import { applyDarkGlobeColors, applyGlobeLabels, globeStyleUrl } from './globeStyle'
 import { getMapColors } from './mapAppearance'
+import { transportIconPaths, transportMarkerImage } from './transportIcons'
 
 export const videoMapAttribution = 'OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors'
 
@@ -42,7 +43,9 @@ export function createVideoBasemap(width: number, height: number, dark: boolean,
         map.addLayer({ id: `${source}-ground`, source, type: 'line', filter: ['==', ['get', 'flight'], false], layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': colors.route, 'line-width': 3 } })
         map.addLayer({ id: `${source}-flights`, source, type: 'line', filter: ['==', ['get', 'flight'], true], paint: { 'line-color': colors.route, 'line-width': 3, 'line-dasharray': [2, 2] } })
       }
-      map.addLayer({ id: 'animation-head', source: 'animation-head', type: 'circle', paint: { 'circle-color': colors.route, 'circle-radius': 8, 'circle-stroke-width': 3, 'circle-stroke-color': colors.border } })
+      for (const mode of Object.keys(transportIconPaths) as TransportMode[]) map.addImage(`transport-${mode}`, transportMarkerImage(mode, dark), { pixelRatio: 2 })
+      map.addImage('transport-unknown', transportMarkerImage(undefined, dark), { pixelRatio: 2 })
+      map.addLayer({ id: 'animation-head', source: 'animation-head', type: 'symbol', layout: { 'icon-image': ['concat', 'transport-', ['coalesce', ['get', 'transport'], 'unknown']], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'icon-rotation-alignment': 'viewport' } })
     }
     ready = true
   })
@@ -50,7 +53,7 @@ export function createVideoBasemap(width: number, height: number, dark: boolean,
   let disposed = false
   let completedCount = -1
   return {
-    async draw(view: FollowView, playback?: { routes: RouteSegment[]; point: TimelinePoint }) {
+    async draw(view: FollowView, playback?: { routes: RouteSegment[]; point: TimelinePoint; transport?: TransportMode }) {
       signal.throwIfAborted()
       if (failure) throw new Error('tiles-load')
       if (!ready) {
@@ -81,7 +84,9 @@ export function createVideoBasemap(width: number, height: number, dark: boolean,
               completedCount = completed.length
             }
             map.getSource<GeoJSONSource>('animation-tail')!.setData(globeRoutes(playback.routes.slice(-1)))
-            map.getSource<GeoJSONSource>('animation-head')!.setData(globePoints([playback.point]))
+            const head = globePoints([playback.point])
+            if (playback.transport) head.features[0]!.properties!.transport = playback.transport
+            map.getSource<GeoJSONSource>('animation-head')!.setData(head)
           }
           const center: [number, number] = [view.x * 360 - 180, Math.atan(Math.sinh(Math.PI * (1 - 2 * view.y))) * 180 / Math.PI]
           map.jumpTo({ center, zoom: view.zoom - 1 })

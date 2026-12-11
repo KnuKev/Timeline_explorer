@@ -10,8 +10,8 @@ const TimelineMap = lazy(() => import('./TimelineMap'))
 const ignoreSelection = () => {}
 
 /** Both map projections use the export camera at its 720p reference size. */
-export default function AnimateMap({ journey, points, options, seconds, dark, language }: {
-  journey: PlaybackJourney; points: TimelinePoint[]; options: VideoCameraOptions; seconds: number; dark: boolean; language: Language
+export default function AnimateMap({ journey, points, options, seconds, dark, language, showTransport }: {
+  journey: PlaybackJourney; points: TimelinePoint[]; options: VideoCameraOptions; seconds: number; dark: boolean; language: Language; showTransport: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -28,8 +28,8 @@ export default function AnimateMap({ journey, points, options, seconds, dark, la
   const sample = useMemo(() => {
     if (!scale) return undefined
     const value = clock ? clock(seconds) : { view: { ...projectLocation(points[0]!.lat, points[0]!.lng), zoom: 12 }, frame: { chunk: 0, point: points[0]!, tail: { id: 'static', points: [] } } }
-    return { ...value, view: { ...value.view, zoom: value.view.zoom + Math.log2(scale) } }
-  }, [clock, seconds, points, scale])
+    return { ...value, frame: { ...value.frame, transport: showTransport && 'transport' in value.frame ? value.frame.transport : undefined }, view: { ...value.view, zoom: value.view.zoom + Math.log2(scale) } }
+  }, [clock, seconds, points, scale, showTransport])
   const completed = useMemo(() => journey.chunks.slice(0, sample?.frame.chunk ?? 0), [journey, sample?.frame.chunk])
   return <div className="animate-map-preview" ref={container}>{sample && (options.mapView === 'globe'
     ? <AnimateGlobe journey={journey} view={sample.view} frame={sample.frame} dark={dark} language={language} />

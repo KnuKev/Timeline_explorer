@@ -63,11 +63,12 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
   const progressRef = useRef(0)
   const [showHeading, setShowHeading] = useState(true)
   const [showDistance, setShowDistance] = useState(true)
+  const [showTransport, setShowTransport] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const tripTitle = trip && from === trip.from && to === trip.to ? trip.name : undefined
   const points = useMemo(() => selectTimelineRange(dataset, from, to), [dataset, from, to])
   const route = useMemo(() => buildRouteSegments(points), [points])
-  const journey = useMemo(() => preparePlayback(route.segments), [route])
+  const journey = useMemo(() => preparePlayback(route.segments, points), [route, points])
   const timing = playbackTiming(progress, Number(duration))
   const journeyProgress = timing.journeyProgress
   const frame = useMemo(() => samplePlayback(journey, journeyProgress, mapView === 'globe'), [journey, journeyProgress, mapView])
@@ -153,12 +154,13 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
         <fieldset className="animate-overlays"><legend>{c.appearance}</legend>
           <label><Icon name="calendar" />{c.heading}<input type="checkbox" checked={showHeading} onChange={event => setShowHeading(event.target.checked)} /></label>
           <label><Icon name="route" />{c.distance}<input type="checkbox" checked={showDistance} onChange={event => setShowDistance(event.target.checked)} /></label>
+          <label><Icon name="car" />{language === 'nb' ? 'Transportikoner' : 'Transport icons'}<input type="checkbox" checked={showTransport} onChange={event => setShowTransport(event.target.checked)} /></label>
         </fieldset>
       </aside>
       <div className="animate-preview-panel">
         <div className="animate-preview-heading"><h2>{c.preview}</h2><span>{c[format as 'landscape' | 'portrait' | 'square']} · {duration} {c.seconds}</span></div>
         <div className="animate-stage"><div className="animate-video" data-format={format} data-map-view={mapView}>
-          {points.length > 0 ? <Suspense fallback={null}><AnimateMap journey={journey} points={points} options={videoOptions} seconds={progress * Number(duration)} dark={isDark} language={language} /></Suspense> : <div className="animate-empty"><Icon name="route" />{c.noPoints}</div>}
+          {points.length > 0 ? <Suspense fallback={null}><AnimateMap journey={journey} points={points} options={videoOptions} seconds={progress * Number(duration)} dark={isDark} language={language} showTransport={showTransport} /></Suspense> : <div className="animate-empty"><Icon name="route" />{c.noPoints}</div>}
           {showHeading && <div className="animate-video-title">{tripTitle && <strong>{tripTitle}</strong>}<small title={periodLabel}>{progress > 0 && frame ? currentDate : periodLabel}</small></div>}
           {showDistance && points.length > 0 && <div className="animate-video-distance"><Icon name="route" /><strong>{distance}</strong></div>}
         </div></div>
@@ -171,5 +173,5 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
         <p className="animate-note">{c.note}</p>
       </div>
     </div>
-  </div>{exportOpen && <VideoExportDialog journey={journey} format={format as VideoFormat} filename={`Timeline-${from}_${to}`} options={{ ...videoOptions, dark: isDark, title: tripTitle, showHeading, showDistance, periodDays, language, units: distanceUnits }} onClose={() => setExportOpen(false)} />}</section>
+  </div>{exportOpen && <VideoExportDialog journey={journey} format={format as VideoFormat} filename={`Timeline-${from}_${to}`} options={{ ...videoOptions, dark: isDark, title: tripTitle, showHeading, showDistance, showTransport, periodDays, language, units: distanceUnits }} onClose={() => setExportOpen(false)} />}</section>
 }

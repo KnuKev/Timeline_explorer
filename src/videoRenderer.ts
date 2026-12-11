@@ -6,9 +6,10 @@ import type { PlaybackJourney } from './journeyPlayback'
 import { videoCamera, type VideoCameraOptions } from './videoCamera'
 import type { RouteSegment } from './routes'
 import { createVideoBasemap, videoMapAttribution } from './videoBasemap'
+import { drawTransportMarker } from './transportIcons'
 
 export type ExportTiles = { url: string; attribution: string }
-export type VideoOptions = VideoCameraOptions & { width: number; height: number; dark: boolean; title?: string; showHeading: boolean; showDistance: boolean; periodDays: number; language: Language; units: DistanceUnits; tiles?: ExportTiles }
+export type VideoOptions = VideoCameraOptions & { width: number; height: number; dark: boolean; title?: string; showHeading: boolean; showDistance: boolean; showTransport: boolean; periodDays: number; language: Language; units: DistanceUnits; tiles?: ExportTiles }
 
 export function validateExportTiles(source: ExportTiles) {
   const url = new URL(source.url.replaceAll('{z}', '0').replaceAll('{x}', '0').replaceAll('{y}', '0'), location.href)
@@ -83,7 +84,8 @@ export function createVideoRenderer(canvas: HTMLCanvasElement, journey: Playback
     async draw(seconds: number) {
       abort()
       const sample = camera(seconds)
-      const background = basemap ? await basemap.draw(sample.view, globe ? { routes: [...journey.chunks.slice(0, sample.frame.chunk), sample.frame.tail], point: sample.frame.point } : undefined) : undefined
+      const transport = options.showTransport ? sample.frame.transport : undefined
+      const background = basemap ? await basemap.draw(sample.view, globe ? { routes: [...journey.chunks.slice(0, sample.frame.chunk), sample.frame.tail], point: sample.frame.point, transport } : undefined) : undefined
       const view = background?.view ?? sample.view, frame = sample.frame
       const scale = 256 * 2 ** view.zoom
       const west = view.x - width / (2 * scale), north = view.y - height / (2 * scale)
@@ -122,8 +124,7 @@ export function createVideoRenderer(canvas: HTMLCanvasElement, journey: Playback
         ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0); ctx.setLineDash([])
         const point = projectLocation(frame.point.lat, frame.point.lng)
         const px = (point.x + Math.round(view.x - point.x) - west) * scale, py = (point.y - north) * scale
-        ctx.fillStyle = colors.route; ctx.strokeStyle = colors.border; ctx.lineWidth = 3
-        ctx.beginPath(); ctx.arc(px, py, 8, 0, Math.PI * 2); ctx.fill(); ctx.stroke()
+        drawTransportMarker(ctx, px, py, transport, options.dark)
       }
       ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0); ctx.setLineDash([])
       if (options.showHeading) {
