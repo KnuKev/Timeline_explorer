@@ -116,7 +116,7 @@ test('follow includes intermediate bends rather than just evenly spaced position
 
 test('automatic windows grow from short trips to eleven years', async () => {
   const { automaticFollowWindow } = await import('../src/journeyPlayback.ts')
-  const cases = [[7, 1, 1], [30, 3, 1], [90, 7, 2], [365, 10, 3], [730, 7, 14], [1800, 7, 14], [4018, 90, 30]]
+  const cases = [[7, 6 / 24, 2 / 24], [30, 6 / 24, 2 / 24], [90, 7, 2], [365, 10, 3], [730, 7, 14], [1800, 7, 14], [4018, 90, 30]]
   for (const [days, before, after] of cases) {
     const window = automaticFollowWindow(days!)
     assert.equal(window.beforeDays, before)
@@ -263,4 +263,25 @@ test('a completed overseas trip does not reappear when local focus later loosens
     const bounds = followCamera(journey, progress, {beforeDays: 90, afterDays: 30, settleDays: 2})!
     assert(bounds.east - bounds.west < .05, 'old Asia points must remain retired after arrival')
   }
+})
+
+
+test('video focus releases a dense flight one second after arrival and preserves custom history', async () => {
+  const { followCamera } = await import('../src/journeyPlayback.ts')
+  const start = Date.parse('2025-01-01T00:00:00Z')
+  const at = (lng: number, hour: number) => ({ ...point(lng, 59.9), timestamp: new Date(start + hour * 3600000).toISOString() })
+  const flight = Array.from({ length: 41 }, (_, i) => at(100 - i * 89.25 / 40, i * 6 / 40))
+  const locals = Array.from({ length: 25 }, (_, i) => at(10.75 + (i % 2) * .02, 6 + i))
+  const journey = preparePlayback([{ id: 'flight', transport: 'flight', points: flight }, { id: 'local', points: locals }])
+  const landing = journey.flights.at(-1)!.endWeight / journey.weight
+  const options = { beforeDays: 90, afterDays: 0, exact: true, playbackSeconds: 58, arrivalHoldSeconds: 1 }
+  const span = (progress: number, window = options) => {
+    const bounds = followCamera(journey, progress, window)!
+    return bounds.east - bounds.west
+  }
+  assert(span(landing * .9) > .1, 'keep the route visible while still flying')
+  assert(span(landing + .9 / 58) > .1, 'hold arrival context for one video second')
+  assert(span(landing + 1.1 / 58) < .001, 'then focus on local movement')
+  const custom = followCamera(journey, landing + 1.1 / 58, { beforeDays: 90, afterDays: 0, exact: true })!
+  assert(custom.east - custom.west > .1)
 })

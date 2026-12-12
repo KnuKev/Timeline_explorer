@@ -93,15 +93,15 @@ export function samplePlayback(journey: PlaybackJourney, progress: number, globe
     tail: { ...chunk, points: [...chunk.points.slice(0, edge.index), point] } }
 }
 
-export type FollowWindow = { beforeDays: number; afterDays: number; settleDays?: number; playbackSeconds?: number; anticipationSeconds?: number; flightLeadHours?: number; exact?: boolean }
+export type FollowWindow = { beforeDays: number; afterDays: number; settleDays?: number; arrivalHoldSeconds?: number; playbackSeconds?: number; anticipationSeconds?: number; flightLeadHours?: number; exact?: boolean }
 
 export function automaticFollowWindow(periodDays: number, playbackSeconds = 58): FollowWindow {
-  const [beforeDays, afterDays] = periodDays <= 7 ? [1, 1] : periodDays <= 31 ? [3, 1]
+  const [beforeDays, afterDays] = periodDays <= 31 ? [6 / 24, 2 / 24]
     : periodDays <= 180 ? [7, 2] : periodDays <= 366 ? [10, 3] : periodDays <= 2192 ? [7, 14] : [90, 30]
-  return { beforeDays, afterDays, settleDays: 2, flightLeadHours: Math.max(3, periodDays * 24 / Math.max(1, playbackSeconds)) }
+  return { beforeDays, afterDays, settleDays: 2, arrivalHoldSeconds: 1, playbackSeconds, flightLeadHours: Math.max(3, periodDays * 24 / Math.max(1, playbackSeconds)) }
 }
 
-/** Calendar window with an optional local focus after two quiet days. */
+/** Calendar window with optional local focus and a video-time hold after arrival. */
 export function followCamera(journey: PlaybackJourney, progress: number, options?: FollowWindow): FollowCamera | undefined {
   const current = playbackPosition(journey, progress)
   if (!current) return
@@ -110,7 +110,7 @@ export function followCamera(journey: PlaybackJourney, progress: number, options
   const at = window.exact || window.flightLeadHours !== undefined ? Date.parse(current.point.timestamp) : Math.floor(Date.parse(current.point.timestamp) / day) * day + day / 2
   const anticipation = window.anticipationSeconds ?? 0
   const videoBucket = anticipation && window.playbackSeconds ? Math.floor(progress * window.playbackSeconds * 4) : 0
-  const key = `${videoBucket}:${anticipation}:${at}:${window.beforeDays}:${window.afterDays}:${window.settleDays ?? 0}:${window.playbackSeconds ?? 0}:${window.flightLeadHours ?? 'none'}`
+  const key = `${videoBucket}:${anticipation}:${at}:${window.beforeDays}:${window.afterDays}:${window.settleDays ?? 0}:${window.playbackSeconds ?? 0}:${window.flightLeadHours ?? 'none'}:${window.arrivalHoldSeconds ?? 'none'}:${window.arrivalHoldSeconds !== undefined ? progress : ''}`
   const cached = followCameraCache.get(journey)
   if (cached?.key === key) return cached.bounds
   const firstAfter = (time: number) => {
@@ -152,7 +152,7 @@ export function followCamera(journey: PlaybackJourney, progress: number, options
   }
   let since = at - before * day
   const until = at + after * day
-  if (window.settleDays && journey.flights.length) {
+  if ((window.settleDays || window.arrivalHoldSeconds !== undefined) && journey.flights.length) {
     // Once an arrival has aged out of local settling, never resurrect the
     // previous overseas leg merely because a later local drive exceeds 75 km.
     const now = Date.parse(current.point.timestamp)
@@ -163,7 +163,12 @@ export function followCamera(journey: PlaybackJourney, progress: number, options
       else high = mid
     }
     const arrival = journey.flights[low - 1]
-    if (arrival && now - arrival.endAt >= window.settleDays * day) since = Math.max(since, arrival.endAt + 1)
+    if (arrival && !current.edge.flight) {
+      const released = window.arrivalHoldSeconds !== undefined && window.playbackSeconds
+        ? (progress - arrival.endWeight / journey.weight) * window.playbackSeconds >= window.arrivalHoldSeconds
+        : window.settleDays !== undefined && now - arrival.endAt >= window.settleDays * day
+      if (released) since = Math.max(since, arrival.endAt + 1)
+    }
   }
   // Stop at the next flight that is still outside its departure lead time.
   // This also hides later destinations and local legs beyond that flight.

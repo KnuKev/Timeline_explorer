@@ -1,4 +1,4 @@
-import { attachedZoom, containFollowHead, followCamera, planFollowView, playbackTiming, samplePlayback, type FollowView, type FollowWindow, type PlaybackJourney } from './journeyPlayback.ts'
+import { attachedZoom, followCamera, planFollowView, playbackTiming, samplePlayback, type FollowView, type FollowWindow, type PlaybackJourney } from './journeyPlayback.ts'
 import { projectLocation, shortestLongitudeRange } from './mapSpatial.ts'
 
 export type VideoFormat = 'landscape' | 'portrait' | 'square'
@@ -38,8 +38,8 @@ export function videoCamera(journey: PlaybackJourney, options: VideoCameraOption
   if (options.mapView === 'globe') overview.zoom = Math.max(overview.zoom, 1 + Math.log2(Math.min(width * .8, height * .68) / 250))
   const attached = options.camera === 'attach'
   const cameraWindow = { ...options.cameraWindow, playbackSeconds: options.duration - 2 }
-  type State = { view: FollowView; target: FollowView; outroStart: FollowView; initialized: boolean; ending: boolean; nextPlan: number }
-  const initial: State = { view: overview, target: overview, outroStart: overview, initialized: false, ending: false, nextPlan: 0 }
+  type State = { view: FollowView; target: FollowView; outroStart: FollowView; initialized: boolean; ending: boolean; nextPlan: number; flying: boolean }
+  const initial: State = { view: overview, target: overview, outroStart: overview, initialized: false, ending: false, nextPlan: 0, flying: false }
   const checkpoints = new Map<number, State>([[-1, initial]])
   let state = initial, cursor = -1
   const sample = (seconds: number) => {
@@ -63,7 +63,7 @@ export function videoCamera(journey: PlaybackJourney, options: VideoCameraOption
         zoom: outroStart.zoom + (overview.zoom - outroStart.zoom) * zoomT * zoomT * (3 - 2 * zoomT),
       }
     } else if (options.camera !== 'overview') {
-      if (seconds >= nextPlan || !initialized) {
+      if (seconds >= nextPlan || !initialized || state.flying !== (frame.transport === 'flight')) {
         const bounds = followCamera(journey, timing.journeyProgress, cameraWindow)!
         if (attached) {
           const zoom = options.fixedZoom === undefined ? attachedWindowZoom(bounds, frame.point, width, height)
@@ -81,24 +81,32 @@ export function videoCamera(journey: PlaybackJourney, options: VideoCameraOption
             target = { ...target, zoom: Math.max(minZoom, Math.min(target.zoom, earlyZoom)) }
           }
         }
-        nextPlan = seconds + .2
+        // Hold local framing steady while the zoom settles; flights need faster planning.
+        nextPlan = seconds + (frame.transport === 'flight' ? .2 : 1.2)
         if (!initialized) view = target
       }
-      const speed = target.zoom < view.zoom ? .25 : .65
+      const speed = .45
       view = mix(view, target, 1 - Math.exp(-1 / (30 * speed)))
       if (attached) {
         const head = projectLocation(frame.point.lat, frame.point.lng)
         view = { ...view, x: head.x + Math.round(view.x - head.x), y: head.y }
       } else {
-        const safe = containFollowHead(view, frame.point, width, height, minZoom)
-        if (safe !== view) { view = safe; target = { ...target, zoom: Math.min(target.zoom, safe.zoom) } }
+        // Keep the head visible by moving the centre, without undoing a smooth zoom.
+        const head = projectLocation(frame.point.lat, frame.point.lng)
+        const scale = 256 * 2 ** view.zoom
+        const dx = head.x + Math.round(view.x - head.x) - view.x
+        const dy = head.y - view.y
+        view = { ...view,
+          x: view.x + Math.sign(dx) * Math.max(0, Math.abs(dx) - width * .44 / scale),
+          y: view.y + Math.sign(dy) * Math.max(0, Math.abs(dy) - height * .38 / scale),
+        }
       }
     }
     if (options.mapView === 'globe' && options.camera !== 'overview' && !timing.ending && view.zoom < 3) {
       const head = projectLocation(frame.point.lat, frame.point.lng)
       view = { ...view, x: head.x + Math.round(view.x - head.x), y: head.y }
     }
-    state = { view, target, outroStart, initialized: true, ending, nextPlan }
+    state = { view, target, outroStart, initialized: true, ending, nextPlan, flying: frame.transport === 'flight' }
   }
   return (seconds: number) => {
     const tick = Math.round(Math.max(0, Math.min(options.duration, seconds)) * 30)

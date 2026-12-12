@@ -149,3 +149,18 @@ test('globe camera fits the disc in every format and returns to the same overvie
     }
   }
 })
+
+
+test('local zoom stays gradual and seeking backwards reproduces the camera', () => {
+  const options = { ...base, cameraWindow: { beforeDays: 6 / 24, afterDays: 2 / 24, exact: true } }
+  const camera = videoCamera(journey, options, 1280, 720)
+  let previous = camera(0).view
+  let expected
+  for (let tick = 1; tick <= 600; tick++) {
+    const view = camera(tick / 30).view
+    assert(Math.abs(view.zoom - previous.zoom) < .25, 'no immediate safety zoom jumps')
+    if (tick === 300) expected = view
+    previous = view
+  }
+  assert.deepEqual(camera(10).view, expected)
+})

@@ -54,9 +54,9 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
   const [attachZoomMode, setAttachZoomMode] = useState('window')
   const [fixedZoom, setFixedZoom] = useState(10)
   const activeFixedZoom = camera === 'attach' && attachZoomMode === 'fixed' ? fixedZoom : undefined
-  const [customBefore, setCustomBefore] = useState(72)
-  const [customAfter, setCustomAfter] = useState(24)
-  const [windowUnit, setWindowUnit] = useState('days')
+  const [customBefore, setCustomBefore] = useState(6)
+  const [customAfter, setCustomAfter] = useState(2)
+  const [windowUnit, setWindowUnit] = useState('hours')
   const [flightLeadHours, setFlightLeadHours] = useState(3)
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
@@ -147,7 +147,7 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
               <CameraTimeField key={`after-${windowUnit}`} label={c.after} value={customAfter / timeDivisor} max={17520 / timeDivisor} onChange={value => setCustomAfter(value * timeDivisor)} />
             </div>
             <div className="animate-dates animate-flight-window"><CameraTimeField label={c.flightLead} value={flightLeadHours} max={720} onChange={setFlightLeadHours} /></div>
-          </> : <div className="animate-camera-summary">{c.before}: {autoWindow.beforeDays} · {c.after}: {autoWindow.afterDays} {c.days.toLowerCase()}</div>}
+          </> : <div className="animate-camera-summary">{c.before}: {autoWindow.beforeDays < 1 ? autoWindow.beforeDays * 24 : autoWindow.beforeDays} · {c.after}: {autoWindow.beforeDays < 1 ? autoWindow.afterDays * 24 : autoWindow.afterDays} {(autoWindow.beforeDays < 1 ? c.hours : c.days).toLowerCase()}</div>}
         </div>}
         <Choice label={c.format} value={format} onChange={value => { setPlaying(false); setFormat(value) }} options={[{ value: 'landscape', label: '16:9' }, { value: 'portrait', label: '9:16' }, { value: 'square', label: '1:1' }]} />
         <div className="animate-divider" />
