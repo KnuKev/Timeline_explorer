@@ -1,3 +1,5 @@
+import { applyTimelineChanges, combineChangeLogs, hasChanges, readChangeLog, withChangeLog } from './timelineChanges.ts'
+
 type JsonRecord = Record<string, unknown>
 
 export type MergeSummary = {
@@ -5,6 +7,7 @@ export type MergeSummary = {
   outputRecords: number
   duplicatesRemoved: number
   conflicts: number
+  edits?: { deletions: number; corrections: number; conflicts: number }
 }
 
 export class TimelineMergeError extends Error {
@@ -170,8 +173,12 @@ function source(input: unknown): Source {
 
 /** Merge source JSON, not parsed map points, so visits, activity modes and extra fields survive. */
 export function mergeTimelineFiles(first: unknown, second: unknown): { data: unknown; summary: MergeSummary } {
-  const left = source(first)
-  const right = source(second)
+  const log = combineChangeLogs(readChangeLog(first), readChangeLog(second))
+  const protectedEdits = hasChanges(log)
+  const firstApplied = protectedEdits ? applyTimelineChanges(first, log) : undefined
+  const secondApplied = protectedEdits ? applyTimelineChanges(second, log) : undefined
+  const left = source(firstApplied ? firstApplied.document : first)
+  const right = source(secondApplied ? secondApplied.document : second)
   const fingerprints = new WeakMap<object, string>()
   const normalized = new WeakMap<object, unknown>()
   let conflicts = 0
@@ -451,5 +458,7 @@ export function mergeTimelineFiles(first: unknown, second: unknown): { data: unk
   if (left.bare && right.bare) data = merged.semanticSegments
   else if (metadata.length === 1) data = { ...metadata[0], ...merged }
   else if (metadata.length > 1) data = { timelineExplorerMerge: { version: 1, sourceMetadata: metadata }, ...merged }
-  return { data, summary: { inputRecords, outputRecords, duplicatesRemoved: inputRecords - outputRecords, conflicts } }
+  const editConflicts = (firstApplied?.conflicts ?? 0) + (secondApplied?.conflicts ?? 0)
+  return { data: withChangeLog(data, log), summary: { inputRecords, outputRecords, duplicatesRemoved: inputRecords - outputRecords, conflicts,
+    ...(protectedEdits ? { edits: { deletions: log.deletedPoints.length, corrections: log.records.length, conflicts: editConflicts } } : {}) } }
 }

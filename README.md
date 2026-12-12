@@ -28,9 +28,19 @@ On smaller screens, the tabs sit in a navigation bar at the bottom. In **Map**, 
 
 Click the **Merge** icon in settings, choose two Timeline JSON files, and download the combined file. The originals stay unchanged. Duplicate records are removed, missing data is filled from either file, and conflicting values are preserved. Open the downloaded JSON with **Map → Choose file**.
 
+Files with a saved edit history retain their deletions and corrections when merged with a fresh export. New observations and metadata are still included. Ambiguous corrections are flagged for review rather than silently replacing conflicting data. Keep using the latest corrected JSON as your master file.
+
 ## Edit location points
 
-Select a point on the map and click the trash icon to remove it. The map previews the updated points and routes. Open **Pending changes** to undo deletions, discard all changes, or **Apply changes & download** a corrected JSON file. The original file stays unchanged.
+Select a point on the map and click the trash icon to remove it. The map previews the updated points and routes. Open **Pending changes** to undo deletions, discard all changes, or **Apply changes & download** a corrected JSON file. The original file stays unchanged. Applied deletions are stored in the downloaded JSON so merging an older export cannot silently restore those exact observations.
+
+To protect corrections made before edit history was introduced, compare a complete original export with its corrected version:
+
+```sh
+node --import ./scripts/register-typescript.mjs scripts/protect-timeline.mjs original.json corrected.json protected.json
+```
+
+The second file must be the corrected version of the first, not an unrelated or partial export: missing observations are treated as intentional removals. The command captures transport, position and time corrections, verifies that merging the original in either order preserves the corrected observations, and writes a new file without overwriting either source.
 
 ## Export routes and location points
 

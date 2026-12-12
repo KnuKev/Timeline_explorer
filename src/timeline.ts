@@ -284,7 +284,10 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
       addPoint(record, rawTime, 'path', 'Rutepunkt', 'raw', null, paths)
     }
 
-    Object.entries(record).forEach(([key, item]) => visitNode(item, path ? [...path, key] : undefined))
+    Object.entries(record).forEach(([key, item]) => {
+      // Change-log snapshots describe history, not observations to put on the map.
+      if (key !== 'timelineExplorerEdits') visitNode(item, path ? [...path, key] : undefined)
+    })
   }
 
   visitNode(input, sources ? [] : undefined)

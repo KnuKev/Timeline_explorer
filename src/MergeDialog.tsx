@@ -77,6 +77,11 @@ export default function MergeDialog({ language, onClose }: Props) {
             <p><strong>{result.summary.duplicatesRemoved.toLocaleString(locale)}</strong><span>{t.duplicates}</span></p>
           </div>
           {result.summary.conflicts > 0 && <p className="merge-conflicts">{t.conflicts}</p>}
+          {result.summary.edits && <>
+            <p>{t.protectedEdits}</p>
+            <p>{result.summary.edits.deletions.toLocaleString(locale)} {t.protectedDeletions} · {result.summary.edits.corrections.toLocaleString(locale)} {t.savedCorrections}</p>
+          </>}
+          {!!result.summary.edits?.conflicts && <p className="merge-conflicts" role="alert">{t.editConflicts}</p>}
           <p className="merge-open-hint">{t.openHint}</p>
         </section>}
         <div className="merge-actions">

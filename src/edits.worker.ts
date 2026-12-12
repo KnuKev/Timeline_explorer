@@ -1,5 +1,6 @@
 import { parseTimeline, type TimelineSourceIndex } from './timeline'
 import { prepareTimeline, type TimelineDataset } from './timelineIndex'
+import { rememberPointDeletions } from './timelineChanges'
 import { deleteTimelinePoints, pointIdentity, stableEditedPoints } from './timelineEdits'
 
 export type EditRequest = { revision: number; file?: File; targets: { id: string; identity: string }[]; apply: boolean }
@@ -22,7 +23,7 @@ self.onmessage = async ({ data }: MessageEvent<EditRequest>) => {
     const edited = deleteTimelinePoints(original.document, original.points, original.sources, ids)
     const points = data.apply ? edited.points : stableEditedPoints(edited.points, original.points)
     const dataset = prepareTimeline(points)
-    const blob = data.apply ? new Blob([JSON.stringify(edited.document)], { type: 'application/json' }) : undefined
+    const blob = data.apply ? new Blob([JSON.stringify(rememberPointDeletions(edited.document, original.points.filter(point => chosen.has(point.id))))], { type: 'application/json' }) : undefined
     self.postMessage({ revision: data.revision, dataset, blob } satisfies EditResult, { transfer: dataset.days.map(day => day.indices.buffer as ArrayBuffer) })
   } catch { self.postMessage({ revision: data.revision, error: true } satisfies EditResult) }
 }
