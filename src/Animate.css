@@ -116,3 +116,6 @@
 
 .animation-head-marker { background: transparent; border: 0; pointer-events: none; }
 .animation-head-marker svg { display: block; }
+
+.animate-flight-share { margin-top: 20px; }
+.animate-flight-share small { color: var(--text-secondary); font-size: 11px; line-height: 1.5; }

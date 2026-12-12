@@ -50,7 +50,7 @@ Routes, flights, visited places, and other location points appear in separate fo
 
 ## Animation
 
-Use **Animate** to export a date range on a flat map or globe. Transport icons in the leading point are optional and off by default. Choose **Overview**, **Follow** or **Hard attach**. Custom camera windows use hours or days, with flight lookahead set to 3 hours by default.
+Use **Animate** to export a date range on a flat map or globe. Transport icons in the leading point are optional and off by default. Choose **Overview**, **Follow** or **Hard attach**. Custom camera windows use hours or days, with flight lookahead set to 3 hours by default. For mixed journeys, **Maximum flight share** adjusts the upper limit for flight playback time from 1–95% (15% by default). It applies to preview and export; short flights may use less, and the final two-second overview is separate.
 
 Export at **720p** or **1080p**, with an estimated file size shown before export.
 

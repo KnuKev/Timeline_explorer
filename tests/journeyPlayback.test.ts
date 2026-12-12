@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { preparePlayback, samplePlayback } from '../src/journeyPlayback.ts'
+import { preparePlayback, retimePlayback, samplePlayback } from '../src/journeyPlayback.ts'
 import { projectLocation } from '../src/mapSpatial.ts'
 import type { TimelinePoint } from '../src/timeline.ts'
 const point = (lng: number, lat = 0): TimelinePoint => ({ id: `${lng},${lat}`, lng, lat, timestamp: '2025-01-01T12:00:00Z', kind: 'path', label: '' })
@@ -284,4 +284,47 @@ test('video focus releases a dense flight one second after arrival and preserves
   assert(span(landing + 1.1 / 58) < .001, 'then focus on local movement')
   const custom = followCamera(journey, landing + 1.1 / 58, { beforeDays: 90, afterDays: 0, exact: true })!
   assert(custom.east - custom.west > .1)
+})
+
+
+test('flight share can increase or decrease without changing distances, geometry or the original journey', () => {
+  const original = preparePlayback([
+    { id: 'out', transport: 'flight', points: [point(0), point(80)] },
+    { id: 'local', points: [point(80), point(81)] },
+    { id: 'back', transport: 'flight', points: [point(81), point(0)] },
+  ])
+  const before = JSON.stringify(original)
+  const flightDistance = original.flights.reduce((total, edge) => total + edge.end - edge.start, 0)
+  const naturalShare = flightDistance * .04 / (original.distanceKm - flightDistance + flightDistance * .04)
+  for (const share of [.01, .1, .15, .25, .4, .95]) {
+    const changed = retimePlayback(original, share)
+    const flightWeight = changed.flights.reduce((total, edge) => total + edge.endWeight - edge.startWeight, 0)
+    assert(Math.abs(flightWeight / changed.weight - Math.min(share, naturalShare)) < 1e-10)
+    assert.equal(changed.chunks, original.chunks)
+    assert.equal(changed.distanceKm, original.distanceKm)
+    assert.equal(samplePlayback(changed, 1)!.distanceKm, original.distanceKm)
+    assert(samplePlayback(changed, share / 4)!.point.lng < 80)
+    assert(samplePlayback(changed, .5)!.point.lng > 80)
+    assert(changed.flights.every(edge => changed.edges.includes(edge)))
+  }
+  assert.equal(JSON.stringify(original), before)
+})
+
+test('flight share stays an upper limit and handles unmixed, empty and invalid inputs', () => {
+  const shortFlight = preparePlayback([
+    { id: 'flight', transport: 'flight', points: [point(0), point(1)] },
+    { id: 'ground', points: [point(1), point(11)] },
+  ])
+  const changed = retimePlayback(shortFlight, .5)
+  assert(changed.flights[0]!.endWeight / changed.weight < .01, 'short flights need not consume the whole allowance')
+  for (const segments of [[], [{ id: 'flight', transport: 'flight' as const, points: [point(0), point(80)] }], [{ id: 'ground', points: [point(0), point(1)] }]]) {
+    const journey = preparePlayback(segments)
+    for (const share of [.01, .95, NaN, Infinity, -2, 2]) {
+      const timed = retimePlayback(journey, share)
+      assert(Number.isFinite(timed.weight))
+      if (timed.edges.length) assert(Number.isFinite(samplePlayback(timed, .5)!.point.lng))
+      else assert.equal(samplePlayback(timed, .5), null)
+    }
+  }
+  assert.deepEqual(retimePlayback(shortFlight, NaN), shortFlight)
 })

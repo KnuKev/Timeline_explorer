@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TimelineDataset } from './timelineIndex'
 import { selectTimelineRange } from './timelineIndex'
-import { automaticFollowWindow, playbackTiming, preparePlayback, samplePlayback } from './journeyPlayback'
+import { automaticFollowWindow, defaultMaxFlightShare, playbackTiming, preparePlayback, retimePlayback, samplePlayback } from './journeyPlayback'
 import { buildRouteSegments } from './routes'
 import { locales, translations, type Language } from './i18n'
 import { formatDistance, formatPlaybackDate, type DistanceUnits } from './formatting'
@@ -14,8 +14,8 @@ import './Animate.css'
 // Leaflet needs a browser. Keep it out of tab-module imports used by Node tests.
 const AnimateMap = lazy(() => import('./AnimateMap'))
 const copy = {
-  en: { title: 'Animate', draft: 'WORK IN PROGRESS', period: 'Period', mapView: 'Map view', map: 'Map', globe: 'Globe', length: 'Video length', format: 'Format', landscape: 'Landscape', portrait: 'Portrait', square: 'Square', appearance: 'On the video', heading: 'Title & date', distance: 'Distance', preview: 'Preview', export: 'Export video', note: 'Map style and zoom may differ slightly between preview and export.', camera: 'Camera', window: 'Camera window', auto: 'Auto', custom: 'Custom', hardAttach: 'Hard attach', dailyZoom: 'Window', zoom: 'Zoom', fixed: 'Fixed', further: 'Further away', closer: 'Closer', before: 'Look back', after: 'Look ahead', timeUnit: 'Time unit', hours: 'Hours', days: 'Days', flightLead: 'Flights: hours before departure', overview: 'Overview', follow: 'Follow', play: 'Play', pause: 'Pause', restart: 'Replay', seek: 'Playback position', noPoints: 'No recorded points in this period.', reset: 'Use selected period', seconds: 'seconds' },
-  nb: { title: 'Animer', draft: 'WORK IN PROGRESS', period: 'Periode', mapView: 'Kartvisning', map: 'Kart', globe: 'Klode', length: 'Videolengde', format: 'Format', landscape: 'Liggende', portrait: 'Stående', square: 'Kvadratisk', appearance: 'På videoen', heading: 'Tittel og dato', distance: 'Distanse', preview: 'Forhåndsvisning', export: 'Eksporter video', note: 'Kartstil og zoomnivå kan avvike litt mellom forhåndsvisning og eksport.', camera: 'Kamera', window: 'Kameravindu', auto: 'Auto', custom: 'Egendefinert', hardAttach: 'Hard attach', dailyZoom: 'Vindu', zoom: 'Zoom', fixed: 'Fast', further: 'Lenger unna', closer: 'Nærmere', before: 'Se tilbake', after: 'Se framover', timeUnit: 'Tidsenhet', hours: 'Timer', days: 'Dager', flightLead: 'Fly: timer før avgang', overview: 'Oversikt', follow: 'Følg', play: 'Spill av', pause: 'Pause', restart: 'Spill igjen', seek: 'Avspillingsposisjon', noPoints: 'Ingen registrerte punkter i denne perioden.', reset: 'Bruk valgt periode', seconds: 'sekunder' },
+  en: { title: 'Animate', draft: 'WORK IN PROGRESS', period: 'Period', mapView: 'Map view', map: 'Map', globe: 'Globe', length: 'Video length', format: 'Format', landscape: 'Landscape', portrait: 'Portrait', square: 'Square', appearance: 'On the video', heading: 'Title & date', distance: 'Distance', preview: 'Preview', export: 'Export video', note: 'Map style and zoom may differ slightly between preview and export.', camera: 'Camera', window: 'Camera window', auto: 'Auto', custom: 'Custom', hardAttach: 'Hard attach', dailyZoom: 'Window', zoom: 'Zoom', fixed: 'Fixed', further: 'Further away', closer: 'Closer', before: 'Look back', after: 'Look ahead', timeUnit: 'Time unit', hours: 'Hours', days: 'Days', flightLead: 'Flights: hours before departure', flightShare: 'Maximum flight share', flightShareHint: 'Of the journey playback time. Short flights may use less.', overview: 'Overview', follow: 'Follow', play: 'Play', pause: 'Pause', restart: 'Replay', seek: 'Playback position', noPoints: 'No recorded points in this period.', reset: 'Use selected period', seconds: 'seconds' },
+  nb: { title: 'Animer', draft: 'WORK IN PROGRESS', period: 'Periode', mapView: 'Kartvisning', map: 'Kart', globe: 'Klode', length: 'Videolengde', format: 'Format', landscape: 'Liggende', portrait: 'Stående', square: 'Kvadratisk', appearance: 'På videoen', heading: 'Tittel og dato', distance: 'Distanse', preview: 'Forhåndsvisning', export: 'Eksporter video', note: 'Kartstil og zoomnivå kan avvike litt mellom forhåndsvisning og eksport.', camera: 'Kamera', window: 'Kameravindu', auto: 'Auto', custom: 'Egendefinert', hardAttach: 'Hard attach', dailyZoom: 'Vindu', zoom: 'Zoom', fixed: 'Fast', further: 'Lenger unna', closer: 'Nærmere', before: 'Se tilbake', after: 'Se framover', timeUnit: 'Tidsenhet', hours: 'Timer', days: 'Dager', flightLead: 'Fly: timer før avgang', flightShare: 'Maksimal flyandel', flightShareHint: 'Av reisetiden i videoen. Korte flystrekninger kan bruke mindre.', overview: 'Oversikt', follow: 'Følg', play: 'Spill av', pause: 'Pause', restart: 'Spill igjen', seek: 'Avspillingsposisjon', noPoints: 'Ingen registrerte punkter i denne perioden.', reset: 'Bruk valgt periode', seconds: 'sekunder' },
 }
 
 function Choice({ label, value, options, onChange }: { label: string; value: string; options: { value: string; label: string; icon?: 'map' | 'globe' }[]; onChange: (value: string) => void }) {
@@ -58,6 +58,7 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
   const [customAfter, setCustomAfter] = useState(2)
   const [windowUnit, setWindowUnit] = useState('hours')
   const [flightLeadHours, setFlightLeadHours] = useState(3)
+  const [maxFlightPercent, setMaxFlightPercent] = useState(defaultMaxFlightShare * 100)
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
   const progressRef = useRef(0)
@@ -68,7 +69,8 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
   const tripTitle = trip && from === trip.from && to === trip.to ? trip.name : undefined
   const points = useMemo(() => selectTimelineRange(dataset, from, to), [dataset, from, to])
   const route = useMemo(() => buildRouteSegments(points), [points])
-  const journey = useMemo(() => preparePlayback(route.segments, points), [route, points])
+  const baseJourney = useMemo(() => preparePlayback(route.segments, points), [route, points])
+  const journey = useMemo(() => maxFlightPercent === defaultMaxFlightShare * 100 ? baseJourney : retimePlayback(baseJourney, maxFlightPercent / 100), [baseJourney, maxFlightPercent])
   const timing = playbackTiming(progress, Number(duration))
   const journeyProgress = timing.journeyProgress
   const frame = useMemo(() => samplePlayback(journey, journeyProgress, mapView === 'globe'), [journey, journeyProgress, mapView])
@@ -132,6 +134,11 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
         <button type="button" className="animate-reset" onClick={() => { resetPlayback(); setFrom(initialFrom); setTo(initialTo) }}>{c.reset}</button>
         <div className="animate-divider" />
         <Choice label={c.length} value={duration} onChange={setDuration} options={['30', '60', '120'].map(value => ({ value, label: `${value} s` }))} />
+        {baseJourney.flights.length > 0 && baseJourney.flights.length < baseJourney.edges.length && <label className="animate-zoom-slider animate-flight-share">
+          <span>{c.flightShare}<output>{maxFlightPercent} %</output></span>
+          <input type="range" min="1" max="95" step="1" value={maxFlightPercent} aria-label={c.flightShare} aria-valuetext={`${maxFlightPercent} %`} onChange={event => { resetPlayback(); setMaxFlightPercent(Number(event.target.value)) }} />
+          <small>{c.flightShareHint}</small>
+        </label>}
         <Choice label={c.mapView} value={mapView} onChange={value => { setPlaying(false); setMapView(value as 'map' | 'globe') }} options={[{ value: 'map', label: c.map, icon: 'map' }, { value: 'globe', label: c.globe, icon: 'globe' }]} />
         <Choice label={c.camera} value={camera} onChange={setCamera} options={[{ value: 'overview', label: c.overview }, { value: 'follow', label: c.follow }, { value: 'attach', label: c.hardAttach }]} />
         {camera === 'attach' && <div className="animate-attach-zoom">

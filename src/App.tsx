@@ -27,6 +27,7 @@ import Icon from './Icon'
 import SettingsMenu from './SettingsMenu'
 import HomeLocationDialog from './HomeLocationDialog'
 import { distanceUnitsStorageKey, formatCalendarDate, formatPlaceDate, formatDistance, formatLargeDistance, getStoredDistanceUnits } from './formatting'
+import AnimationErrorBoundary from './AnimationErrorBoundary'
 import './App.css'
 
 type DateMode = 'day' | 'period'
@@ -484,10 +485,10 @@ function App() {
           <Statistics settings={reportSettings} distanceUnits={distanceUnits} data={statistics} loading={statisticsLoading} error={placesError ? t[placesError] : undefined} language={language} isDemo={isDemo} onRetry={retryPlaces} onOpenRange={openStatisticsRange} />
         </Suspense>
       </div>}
-      {activeTab === 'animate' && <Suspense fallback={<div className="places-message" role="status">{t.analysing}</div>}>
+      {activeTab === 'animate' && <AnimationErrorBoundary language={language} onBack={() => setActiveTab('map')}><Suspense fallback={<div className="places-message" role="status">{t.analysing}</div>}>
         <Animate dataset={dataset} trip={tripScope ? { name: tripScope.scope === 'international' ? foreignCountryCodes(tripScope).map(code => countryName(code)).join(' · ') || tripName : tripName, from: tripScope.startDate, to: tripScope.endDate } : undefined} initialFrom={dateMode === 'day' ? selectedDate : fromDate} initialTo={dateMode === 'day' ? selectedDate : toDate}
           language={language} isDark={isDark} distanceUnits={distanceUnits} settings={reportSettings} />
-      </Suspense>}
+      </Suspense></AnimationErrorBoundary>}
       <div className="workspace" hidden={activeTab !== 'map'}>
         <aside className="sidebar">
           <div ref={sheetContent} className="sheet-content" id="map-sheet-content">

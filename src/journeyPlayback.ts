@@ -12,6 +12,7 @@ export type FollowCamera = { west: number; east: number; north: number; south: n
 export type JourneyPlayback = { point: TimelinePoint; tail: RouteSegment; transport?: TransportMode; follow: boolean; view?: FollowView; camera?: FollowCamera; transitionSeconds?: number; hardAttach?: boolean; attached?: AttachedCamera; fixedZoom?: number; ending?: boolean; outroProgress?: number; playing?: boolean }
 type Edge = { from: TimelinePoint; to: TimelinePoint; start: number; end: number; chunk: number; index: number; order: number; flight: boolean; transport?: TransportMode; departureAt: number; startWeight: number; endWeight: number; startAt: number; endAt: number }
 export type PlaybackJourney = { chunks: RouteSegment[]; edges: Edge[]; flights: Edge[]; distanceKm: number; weight: number }
+export const defaultMaxFlightShare = .15
 const followCameraCache = new WeakMap<PlaybackJourney, { key: string; bounds: FollowCamera }>()
 
 /** Keep completed geometry stable; only the current short chunk changes per frame. */
@@ -38,19 +39,30 @@ export function preparePlayback(segments: readonly RouteSegment[], observations 
       }
     }
   }
-  const flightDistance = edges.reduce((total, edge) => total + (edge.flight ? edge.end - edge.start : 0), 0)
-  const groundDistance = distance - flightDistance
-  // Fly 25 times faster, with at most 15% of a mixed journey's screen time.
-  // Actual distance remains separate from playback timing for the counter.
+  return assignPlaybackTiming({ chunks, edges, flights: [], distanceKm: distance, weight: 0 }, defaultMaxFlightShare)
+}
+
+/** Change timing without rebuilding route geometry or transport classification. */
+export function retimePlayback(journey: PlaybackJourney, maxFlightShare = defaultMaxFlightShare): PlaybackJourney {
+  return assignPlaybackTiming({ ...journey, edges: journey.edges.map(edge => ({ ...edge })) }, maxFlightShare)
+}
+
+// Preparation owns its edges; retiming copies them first to keep the base plan reusable.
+function assignPlaybackTiming(journey: PlaybackJourney, maxFlightShare: number): PlaybackJourney {
+  const share = Number.isFinite(maxFlightShare) ? Math.max(.01, Math.min(.95, maxFlightShare)) : defaultMaxFlightShare
+  const flightDistance = journey.edges.reduce((total, edge) => total + (edge.flight ? edge.end - edge.start : 0), 0)
+  const groundDistance = Math.max(0, journey.distanceKm - flightDistance)
+  // Fly 25 times faster, subject to the chosen share of mixed-journey screen time.
+  // Actual distance remains separate from timing for the distance counter.
   const flightScale = groundDistance > .000001 && flightDistance > 0
-    ? Math.min(.04, groundDistance * .15 / (.85 * flightDistance)) : .04
+    ? Math.min(.04, groundDistance * share / ((1 - share) * flightDistance)) : .04
   let weight = 0
-  for (const edge of edges) {
+  for (const edge of journey.edges) {
     edge.startWeight = weight
     weight += (edge.end - edge.start) * (edge.flight ? flightScale : 1)
     edge.endWeight = weight
   }
-  return { chunks, edges, flights: edges.filter(edge => edge.flight), distanceKm: distance, weight }
+  return { ...journey, flights: journey.edges.filter(edge => edge.flight), weight }
 }
 
 function interpolate(from: TimelinePoint, to: TimelinePoint, fraction: number): TimelinePoint {

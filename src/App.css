@@ -712,3 +712,8 @@
 .leaflet-container a.leaflet-popup-close-button:hover { background: var(--surface-muted); }
 .leaflet-popup-content { margin-inline-end: 40px; }
 @media (max-width: 680px) { .app-shell button.app-close-button { width: 44px; height: 44px; } .quality-notice { padding-inline-end: 58px; } }
+
+.animation-failure { display: grid; align-content: center; justify-items: start; gap: 16px; height: 100%; padding: 32px; }
+.animation-failure h2, .animation-failure p { margin: 0; }
+.animation-failure p, .animation-failure details { color: var(--text-secondary); }
+.animation-failure pre { white-space: pre-wrap; overflow-wrap: anywhere; }
