@@ -1,3 +1,4 @@
+import { reviewTimeline, type TimelineReview } from './timelineReview'
 import { mergeTimelineFiles, TimelineMergeError } from './timelineMerge'
 import type { MergeSummary } from './timelineMerge'
 import type { MergeErrorCode } from './mergeI18n'
@@ -5,7 +6,7 @@ import type { MergeErrorCode } from './mergeI18n'
 export type MergeStage = 'reading' | 'merging' | 'preparing'
 export type MergeWorkerResult =
   | { type: 'stage'; stage: MergeStage }
-  | { type: 'complete'; blob: Blob; summary: MergeSummary }
+  | { type: 'complete'; blob: Blob; summary: MergeSummary; review: TimelineReview }
   | { type: 'error'; code: MergeErrorCode; fileIndex?: number }
 
 self.onmessage = async (event: MessageEvent<{ files: [File, File] }>) => {
@@ -31,7 +32,7 @@ self.onmessage = async (event: MessageEvent<{ files: [File, File] }>) => {
     const { data, summary } = mergeTimelineFiles(inputs[0], inputs[1])
     self.postMessage({ type: 'stage', stage: 'preparing' } satisfies MergeWorkerResult)
     const blob = new Blob([JSON.stringify(data)], { type: 'application/json' })
-    self.postMessage({ type: 'complete', blob, summary } satisfies MergeWorkerResult)
+    self.postMessage({ type: 'complete', blob, summary, review: reviewTimeline(data) } satisfies MergeWorkerResult)
   } catch (error) {
     const code = error instanceof TimelineMergeError ? error.code : 'mergeFailed'
     self.postMessage({ type: 'error', code } satisfies MergeWorkerResult)

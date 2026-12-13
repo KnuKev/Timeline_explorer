@@ -1,6 +1,7 @@
+import { preparePlayback } from '../src/playbackPreparation.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { preparePlayback, retimePlayback, samplePlayback } from '../src/journeyPlayback.ts'
+import { retimePlayback, samplePlayback } from '../src/journeyPlayback.ts'
 import { projectLocation } from '../src/mapSpatial.ts'
 import type { TimelinePoint } from '../src/timeline.ts'
 const point = (lng: number, lat = 0): TimelinePoint => ({ id: `${lng},${lat}`, lng, lat, timestamp: '2025-01-01T12:00:00Z', kind: 'path', label: '' })

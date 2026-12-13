@@ -717,3 +717,10 @@
 .animation-failure h2, .animation-failure p { margin: 0; }
 .animation-failure p, .animation-failure details { color: var(--text-secondary); }
 .animation-failure pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.reconstruction-toggle { display: flex; align-items: center; gap: 8px; font-size: 13px; margin: 12px 0; }
+.flight-overview { margin: 12px 0; font-size: 13px; overflow-wrap: anywhere; }
+.flight-overview summary { cursor: pointer; padding: 8px 0; }
+.flight-overview details { border-top: 1px solid var(--border-color, #8884); }
+.flight-overview p { margin: 8px 0; line-height: 1.5; }
+.summary-card > small { font-size: 11px; font-weight: normal; }

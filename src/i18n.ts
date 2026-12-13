@@ -132,8 +132,9 @@ export const translations = { nb, en }
 export type TranslationKey = keyof typeof nb
 export const locales: Record<Language, string> = { nb: 'nb-NO', en: 'en-GB' }
 
-export function pointLabel(point: { kind: 'path' | 'visit'; label: string }, language: Language): string {
+export function pointLabel(point: { kind: 'path' | 'visit'; label: string; reconstruction?: { evidence: 'photo' | 'estimate' } }, language: Language): string {
   const t = translations[language]
+  if (point.reconstruction) return point.reconstruction.evidence === 'photo' ? (language === 'nb' ? 'Rekonstruert fra bilder' : 'Photo-supported reconstruction') : (language === 'nb' ? 'Estimert rutepunkt' : 'Estimated route point')
   if (point.kind === 'path') return t.routePoint
   switch (point.label.toUpperCase().replaceAll('_', '')) {
     case 'HOME': return t.home

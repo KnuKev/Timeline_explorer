@@ -113,3 +113,13 @@ Animate routes on a flat map or globe, with adjustable camera and export options
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Globe and video maps from [OpenFreeMap](https://openfreemap.org/) / © [OpenMapTiles](https://openmaptiles.org/). Place names from [GeoNames](https://www.geonames.org/) (CC BY 4.0). Country outlines and coastline reference data from Natural Earth via `world-atlas`. Low-zoom land cover from [Natural Earth I with Shaded Relief](https://www.naturalearthdata.com/downloads/50m-raster-data/50m-natural-earth-1/). [Roboto font license](public/fonts/OFL.txt).
 
+
+### Flights and reconstructed routes
+
+Flight-classified points are excluded from visited countries and cities (and the areas and trip destinations derived from them). This uses flight metadata from the complete import, plus flights inferred by the map route classifier, so selecting a date range cannot turn an overflight into a visit. Independent recorded stays continuing after arrival still count. Ground pass-through observations continue to count without a minimum stay.
+
+Reconstruction metadata is retained when importing corrected files. Reconstructed points have separate labels and counts and can be hidden on the map. **Flights and evidence** lists flights in the current period and the available route evidence; photo-supported reconstruction still has approximate geometry and synthetic intermediate times. GeoJSON exports retain this provenance. The merge preview separates recorded observations from reconstructed geometry and lists saved corrections before download.
+
+Animation preparation runs in a cancellable worker, with a small cache for recent periods. Animation settings are saved locally; the flight-share slider shows both the chosen maximum and the actual share after timing limits. No Timeline contents are saved in browser settings.
+
+For subsequent corrections to an already protected master, pass the previous protected master as the first argument to `protect-timeline.mjs`. This records successive corrections as a chain; also verify the result against the original export before replacing the master.

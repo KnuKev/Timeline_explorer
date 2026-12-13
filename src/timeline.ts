@@ -9,7 +9,10 @@ export type TimelineActivity = {
   confidenceLevel?: 'low' | 'medium' | 'high'
 }
 
+export type Reconstruction = { flight: string; route?: string; evidence: 'photo' | 'estimate'; description: string }
+
 export type TimelinePoint = {
+  reconstruction?: Reconstruction
   id: string
   lat: number
   lng: number
@@ -159,13 +162,14 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
   const pointKeys = new Map<string, TimelinePoint>()
   let activityCount = 0
 
-  const addPoint = (location: unknown, timestamp: string | null, kind: TimelinePoint['kind'], label: string, source: NonNullable<TimelinePoint['source']>, endTimestamp: string | null = null, paths: TimelineSourcePath[] = []) => {
+  const addPoint = (location: unknown, timestamp: string | null, kind: TimelinePoint['kind'], label: string, source: NonNullable<TimelinePoint['source']>, endTimestamp: string | null = null, paths: TimelineSourcePath[] = [], reconstruction?: Reconstruction) => {
     const coordinate = parseCoordinate(location)
     if (!coordinate || !timestamp) return
     const end = kind === 'visit' && endTimestamp && endTimestamp >= timestamp ? endTimestamp : undefined
     const key = `${kind}:${coordinate.lat}:${coordinate.lng}:${timestamp}`
     const existing = pointKeys.get(key)
     if (existing) {
+      if (!reconstruction && source !== 'activity') delete existing.reconstruction
       if (sources) sources.set(existing.id, [...sources.get(existing.id) ?? [], ...paths])
       if (end && (!existing.endTimestamp || end > existing.endTimestamp)) existing.endTimestamp = end
       // A duplicate may first appear as an inferred activity endpoint. Retain
@@ -178,6 +182,7 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
       ...coordinate,
       timestamp,
       source,
+      ...(reconstruction ? { reconstruction } : {}),
       ...(end ? { endTimestamp: end } : {}),
       kind,
       label,
@@ -189,9 +194,9 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
   }
 
   const addActivity = (start: unknown, end: unknown, from: string | null, to: string | null, modeValue: unknown, reportedMeters: unknown,
-    confidence?: number, level?: TimelineActivity['confidenceLevel'], confidenceUnavailable = false, paths?: [TimelineSourcePath, TimelineSourcePath]) => {
-    const first = addPoint(start, from, 'path', 'Rutepunkt', 'activity', null, paths ? [paths[0]] : [])
-    const last = addPoint(end, to, 'path', 'Rutepunkt', 'activity', null, paths ? [paths[1]] : [])
+    confidence?: number, level?: TimelineActivity['confidenceLevel'], confidenceUnavailable = false, paths?: [TimelineSourcePath, TimelineSourcePath], reconstruction?: Reconstruction) => {
+    const first = addPoint(start, from, 'path', 'Rutepunkt', 'activity', null, paths ? [paths[0]] : [], reconstruction)
+    const last = addPoint(end, to, 'path', 'Rutepunkt', 'activity', null, paths ? [paths[1]] : [], reconstruction)
     const mode = transportMode(modeValue)
     if (!mode || !first || !last || !from || !to || to <= from) return
     const reported = finiteNumber(reportedMeters)
@@ -206,17 +211,24 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
     for (const point of first === last ? [first] : [first, last]) (point.activities ??= []).push(activity)
   }
 
-  const visitNode = (value: unknown, path?: TimelineSourcePath) => {
+  const visitNode = (value: unknown, path?: TimelineSourcePath, inherited?: Reconstruction) => {
     if (value === null || typeof value !== 'object' || seen.has(value)) return
     seen.add(value)
     if (Array.isArray(value)) {
-      value.forEach((item, index) => visitNode(item, path ? [...path, index] : undefined))
+      value.forEach((item, index) => visitNode(item, path ? [...path, index] : undefined, inherited))
       return
     }
 
     const record = asRecord(value)
     if (!record) return
 
+    const metadata = asRecord(record.reconstruction)
+    const reconstruction: Reconstruction | undefined = metadata ? {
+      flight: String(metadata.flight ?? 'Flight'),
+      route: typeof metadata.route === 'string' ? metadata.route : undefined,
+      evidence: /photo|bilde|IMG_/i.test(JSON.stringify([metadata.sources, metadata.sourceFiles, metadata.sourceFile, metadata.photoUpdate, metadata.geometry])) ? 'photo' : 'estimate',
+      description: String(metadata.geometry ?? metadata.note ?? metadata.method ?? ''),
+    } : inherited
     const start = isoTime(record.startTime)
     const end = isoTime(record.endTime)
 
@@ -229,7 +241,7 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
           ? millisecondsTime(new Date(start).getTime() + offset * 60_000)
           : null
         const exactTime = isoTime(item?.time) ?? isoTime(item?.timestamp)
-        const point = addPoint(item?.point, exactTime ?? offsetTime, 'path', 'Rutepunkt', 'timelinePath', null, path ? [[...path, 'timelinePath', index]] : [])
+        const point = addPoint(item?.point, exactTime ?? offsetTime, 'path', 'Rutepunkt', 'timelinePath', null, path ? [[...path, 'timelinePath', index]] : [], reconstruction)
         const wholeMinute = point && !exactTime && Number.isInteger(offset)
         if (!wholeMinute || point.timestamp !== minuteRun[0]?.timestamp) {
           recordMinuteLinks(minuteRun)
@@ -254,7 +266,7 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
     if (activity) {
       const candidate = asRecord(activity.topCandidate)
       addActivity(activity.start, activity.end, start, end, candidate?.type ?? activity.activityType, activity.distanceMeters,
-        candidate?.type == null ? undefined : probability(candidate.probability, 1), undefined, legacyConfidenceUnavailable(activity, candidate), path ? [[...path, 'activity', 'start'], [...path, 'activity', 'end']] : undefined)
+        candidate?.type == null ? undefined : probability(candidate.probability, 1), undefined, legacyConfidenceUnavailable(activity, candidate), path ? [[...path, 'activity', 'start'], [...path, 'activity', 'end']] : undefined, reconstruction)
     }
 
     // Older Takeout semantic history represents visits and journeys separately.
@@ -272,7 +284,7 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
       const segmentStart = isoTime(duration?.startTimestamp) ?? millisecondsTime(duration?.startTimestampMs)
       const segmentEnd = isoTime(duration?.endTimestamp) ?? millisecondsTime(duration?.endTimestampMs)
       addActivity(activitySegment.startLocation, activitySegment.endLocation, segmentStart, segmentEnd, activitySegment.activityType, activitySegment.distance,
-        legacyProbability(activitySegment), confidenceLevel(activitySegment.confidence), false, path ? [[...path, 'activitySegment', 'startLocation'], [...path, 'activitySegment', 'endLocation']] : undefined)
+        legacyProbability(activitySegment), confidenceLevel(activitySegment.confidence), false, path ? [[...path, 'activitySegment', 'startLocation'], [...path, 'activitySegment', 'endLocation']] : undefined, reconstruction)
     }
 
     // Records.json, timestamped simplifiedRawPath points, and Android raw positions.
@@ -286,7 +298,7 @@ export function parseTimeline(input: unknown, sources?: TimelineSourceIndex): Ti
 
     Object.entries(record).forEach(([key, item]) => {
       // Change-log snapshots describe history, not observations to put on the map.
-      if (key !== 'timelineExplorerEdits') visitNode(item, path ? [...path, key] : undefined)
+      if (key !== 'timelineExplorerEdits' && key !== 'reconstruction') visitNode(item, path ? [...path, key] : undefined, reconstruction)
     })
   }
 

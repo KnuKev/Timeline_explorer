@@ -16,12 +16,12 @@ const render = (records: unknown[], language: 'nb' | 'en') => renderToStaticMark
   isDark: false, distanceUnits: 'metric', settings: null,
 }))
 
-test('mixed animation offers an accessible flight-share control in both languages', () => {
-  for (const [language, label] of [['nb', 'Maksimal flyandel'], ['en', 'Maximum flight share']] as const) {
+test('animation displays preparation status and disables playback until the worker completes', () => {
+  for (const language of ['nb', 'en'] as const) {
     const html = render([flight, ground], language)
-    assert(html.includes(label))
-    assert.match(html, /type="range" min="1" max="95" step="1"[^>]*value="15"/)
-    assert.match(html, /aria-valuetext="15 %"/)
+    assert(html.includes(language === 'nb' ? 'Forbereder animasjonen' : 'Preparing animation'))
+    assert.match(html, /disabled="" aria-label="(?:Spill av|Play)"/)
+    assert(!html.includes('NaN'))
   }
 })
 

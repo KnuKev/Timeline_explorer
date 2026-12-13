@@ -65,7 +65,7 @@ self.onmessage = async (event: MessageEvent<Request>) => {
   try {
     let data = current.results.get(message.includeSuspect)
     if (!data) {
-      data = analysePlaces(message.includeSuspect ? current.points : current.cleanPoints, refs[0], refs[1], countries, current.datesByPoint)
+      data = analysePlaces(message.includeSuspect ? current.points : current.cleanPoints, refs[0], refs[1], countries, current.datesByPoint, current.points)
       current.results.set(message.includeSuspect, data)
     }
     let statistics: StatisticsAnalysis | undefined

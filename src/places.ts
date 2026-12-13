@@ -1,3 +1,4 @@
+import { createVisitEvidenceLookup } from './visitEvidence.ts'
 import type { TimelinePoint } from './timeline.ts'
 import { pointDateKeys } from './pointDates.ts'
 import { createCountryLookup } from './geography.ts'
@@ -150,7 +151,7 @@ export function countryCodeAt(point: TimelinePoint, cities: CityReference[], cou
 
 /** Reference arrays are immutable. Reuse them to retain the spatial indexes;
  * point caches are weak so replacing an imported file releases its observations. */
-export function analysePlaces(points: TimelinePoint[], cities: CityReference[], countryCodes: Record<string, string>, countryFeatures: CountryFeature[], datesByPoint?: ReadonlyMap<TimelinePoint, readonly string[]>): PlaceAnalysis {
+export function analysePlaces(points: TimelinePoint[], cities: CityReference[], countryCodes: Record<string, string>, countryFeatures: CountryFeature[], datesByPoint?: ReadonlyMap<TimelinePoint, readonly string[]>, allPoints: readonly TimelinePoint[] = points): PlaceAnalysis {
   const match = getMatcher(cities, countryCodes, countryFeatures)
   type Aggregate = { identity: PlaceIdentity; ids: string[]; days: Set<string> }
   const countryAggregates = new Map<string, Aggregate>()
@@ -161,8 +162,10 @@ export function analysePlaces(points: TimelinePoint[], cities: CityReference[], 
     for (const day of dates) aggregate.days.add(day)
     aggregates.set(identity.key, aggregate)
   }
+  const isVisitEvidence = createVisitEvidenceLookup(allPoints)
   const datesFor = (point: TimelinePoint) => datesByPoint?.get(point) ?? pointDateKeys(point)
   for (const point of points) {
+    if (!isVisitEvidence(point)) continue
     const places = match(point)
     if (!places) continue
     const dates = datesFor(point)

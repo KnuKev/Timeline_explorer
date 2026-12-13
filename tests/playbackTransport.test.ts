@@ -1,6 +1,7 @@
+import { preparePlayback } from '../src/playbackPreparation.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { preparePlayback, samplePlayback } from '../src/journeyPlayback.ts'
+import { samplePlayback } from '../src/journeyPlayback.ts'
 import { buildRouteSegments } from '../src/routes.ts'
 import { distanceKm, parseTimeline, type TimelineActivity, type TimelinePoint, type TransportMode } from '../src/timeline.ts'
 import { buildTransportStatistics, createTransportModeLookup } from '../src/transportStatistics.ts'

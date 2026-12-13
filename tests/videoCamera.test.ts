@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { estimatedVideoBytes, videoBitrate, videoCamera, videoSize } from '../src/videoCamera.ts'
-import { preparePlayback } from '../src/journeyPlayback.ts'
+import { preparePlayback } from '../src/playbackPreparation.ts'
 import { projectLocation } from '../src/mapSpatial.ts'
 import type { TimelinePoint } from '../src/timeline.ts'
 

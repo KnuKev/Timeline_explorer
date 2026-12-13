@@ -1,6 +1,4 @@
 import { distanceKm, type TimelinePoint, type TransportMode } from './timeline.ts'
-import { createTransportModeLookup } from './transportStatistics.ts'
-import { createWaterTransportLookup } from './waterTransport.ts'
 import { globeFlightPoint } from './globeGeometry.ts'
 import { projectLocation } from './mapSpatial.ts'
 import type { RouteSegment } from './routes.ts'
@@ -10,37 +8,10 @@ const attachedCameraCache = new WeakMap<PlaybackJourney, { day: number; camera: 
 
 export type FollowCamera = { west: number; east: number; north: number; south: number }
 export type JourneyPlayback = { point: TimelinePoint; tail: RouteSegment; transport?: TransportMode; follow: boolean; view?: FollowView; camera?: FollowCamera; transitionSeconds?: number; hardAttach?: boolean; attached?: AttachedCamera; fixedZoom?: number; ending?: boolean; outroProgress?: number; playing?: boolean }
-type Edge = { from: TimelinePoint; to: TimelinePoint; start: number; end: number; chunk: number; index: number; order: number; flight: boolean; transport?: TransportMode; departureAt: number; startWeight: number; endWeight: number; startAt: number; endAt: number }
+export type Edge = { from: TimelinePoint; to: TimelinePoint; start: number; end: number; chunk: number; index: number; order: number; flight: boolean; transport?: TransportMode; departureAt: number; startWeight: number; endWeight: number; startAt: number; endAt: number }
 export type PlaybackJourney = { chunks: RouteSegment[]; edges: Edge[]; flights: Edge[]; distanceKm: number; weight: number }
 export const defaultMaxFlightShare = .15
 const followCameraCache = new WeakMap<PlaybackJourney, { key: string; bounds: FollowCamera }>()
-
-/** Keep completed geometry stable; only the current short chunk changes per frame. */
-export function preparePlayback(segments: readonly RouteSegment[], observations = segments.flatMap(segment => segment.points)): PlaybackJourney {
-  const chunks: RouteSegment[] = []
-  const edges: Edge[] = []
-  let distance = 0
-  const transport = createTransportModeLookup(observations)
-  const waterTransport = createWaterTransportLookup(segments, observations)
-  for (const segment of segments) {
-    for (let start = 0; start < segment.points.length - 1; start += 256) {
-      const points = segment.points.slice(start, start + 257)
-      const chunk = chunks.length
-      chunks.push({ ...segment, id: `playback:${segment.id}:${start}`, points })
-      for (let index = 1; index < points.length; index++) {
-        const from = points[index - 1]!, to = points[index]!
-        const length = distanceKm([from, to])
-        if (length < .000001) continue
-        const startAt = Date.parse(from.timestamp), endAt = Date.parse(to.timestamp)
-        const visitEnd = from.kind === 'visit' && from.endTimestamp ? Date.parse(from.endTimestamp) : NaN
-        const movementStart = Number.isFinite(visitEnd) && visitEnd >= startAt && visitEnd <= endAt ? visitEnd : startAt
-        edges.push({ from, to, start: distance, end: distance + length, chunk, index, order: edges.length, flight: segment.transport === 'flight', transport: waterTransport(from, to) ? 'ferry' : transport(movementStart, endAt, length, segment.transport), departureAt: Date.parse(segment.points[0]!.timestamp), startWeight: 0, endWeight: 0, startAt, endAt })
-        distance += length
-      }
-    }
-  }
-  return assignPlaybackTiming({ chunks, edges, flights: [], distanceKm: distance, weight: 0 }, defaultMaxFlightShare)
-}
 
 /** Change timing without rebuilding route geometry or transport classification. */
 export function retimePlayback(journey: PlaybackJourney, maxFlightShare = defaultMaxFlightShare): PlaybackJourney {

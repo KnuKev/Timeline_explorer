@@ -16,6 +16,22 @@ function formatFileSize(bytes: number, locale: string) {
   }).format(size)
 }
 
+function correctionLabel(path: string, language: Language) {
+  const nb = language === 'nb'
+  if (path.startsWith('reconstruction')) return nb ? 'Rutebeskrivelse og datagrunnlag' : 'Route description and evidence'
+  if (/topCandidate.type|activityType/.test(path)) return nb ? 'Transporttype' : 'Transport mode'
+  if (/distance/.test(path)) return nb ? 'Distanse (meter)' : 'Distance (metres)'
+  if (/startTime/.test(path)) return nb ? 'Starttid' : 'Start time'
+  if (/endTime/.test(path)) return nb ? 'Sluttid' : 'End time'
+  if (/segments/.test(path)) return nb ? 'Reisefaser' : 'Journey phases'
+  if (/start|end|location/i.test(path)) return nb ? 'Posisjon' : 'Position'
+  return nb ? 'Registrering' : 'Record'
+}
+function correctionDate(record: string, locale: string) {
+  const time = Number(record.split(':')[2])
+  return Number.isFinite(time) ? new Date(time).toLocaleString(locale) : '—'
+}
+
 export default function MergeDialog({ language, onClose }: Props) {
   const t = mergeTranslations[language]
   const locale = locales[language]
@@ -82,6 +98,12 @@ export default function MergeDialog({ language, onClose }: Props) {
             <p>{result.summary.edits.deletions.toLocaleString(locale)} {t.protectedDeletions} · {result.summary.edits.corrections.toLocaleString(locale)} {t.savedCorrections}</p>
           </>}
           {!!result.summary.edits?.conflicts && <p className="merge-conflicts" role="alert">{t.editConflicts}</p>}
+          <details><summary>{language === 'nb' ? 'Kontroller innhold og lagrede rettelser' : 'Review contents and saved corrections'}</summary>
+            <p>{result.review.observedPoints.toLocaleString(locale)} {language === 'nb' ? 'registrerte punkter' : 'recorded points'} · {result.review.reconstructedPoints.toLocaleString(locale)} {language === 'nb' ? 'rekonstruerte rutepunkter' : 'reconstructed route points'}</p>
+            {!!result.review.flights.length && <p>{result.review.flights.join(' · ')}</p>}
+            {result.review.corrections.map((correction, index) => <details key={index}><summary>{correctionDate(correction.record, locale)}</summary>{correction.fields.map((field, index) => <p key={index}><strong>{correctionLabel(field.path, language)}</strong>: {field.before} → {field.after}</p>)}</details>)}
+            {!!result.review.additionalCorrections && <p>+ {result.review.additionalCorrections} {language === 'nb' ? 'flere rettelser i filen' : 'more corrections in the file'}</p>}
+          </details>
           <p className="merge-open-hint">{t.openHint}</p>
         </section>}
         <div className="merge-actions">

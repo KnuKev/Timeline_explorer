@@ -1,6 +1,7 @@
+import { preparePlayback } from '../src/playbackPreparation.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { automaticFollowWindow, followCamera, preparePlayback, samplePlayback, type PlaybackJourney } from '../src/journeyPlayback.ts'
+import { automaticFollowWindow, followCamera, samplePlayback, type PlaybackJourney } from '../src/journeyPlayback.ts'
 import { videoCamera } from '../src/videoCamera.ts'
 import { projectLocation } from '../src/mapSpatial.ts'
 import type { TimelinePoint } from '../src/timeline.ts'

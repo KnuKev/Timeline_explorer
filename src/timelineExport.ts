@@ -131,8 +131,8 @@ function* geojson(routes: ExportRoute[], markers: TimelinePoint[], language: Lan
       : { type: 'MultiLineString', coordinates: lines }
     yield separator + JSON.stringify({
       type: 'Feature', geometry, properties: {
-        name: routeName(segment, language), estimated: Boolean(segment.estimated),
-        transport: segment.transport, timestamps: times.length === 1 ? times[0] : times,
+        name: routeName(segment, language), estimated: Boolean(segment.estimated || segment.points.some(point => point.reconstruction)),
+        reconstructions: [...new Map(segment.points.flatMap(point => point.reconstruction ? [[point.reconstruction.flight, point.reconstruction] as const] : [])).values()], transport: segment.transport, timestamps: times.length === 1 ? times[0] : times,
       },
     })
     separator = ',\n'
@@ -141,7 +141,7 @@ function* geojson(routes: ExportRoute[], markers: TimelinePoint[], language: Lan
     yield separator + JSON.stringify({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: coordinates(point) },
-      properties: { name: pointLabel(point, language), kind: point.kind, timestamp: point.timestamp, endTimestamp: point.endTimestamp },
+      properties: { name: pointLabel(point, language), kind: point.kind, timestamp: point.timestamp, endTimestamp: point.endTimestamp, reconstruction: point.reconstruction },
     })
     separator = ',\n'
   }

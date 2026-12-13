@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { TimelineDataset } from './timelineIndex'
 import { selectTimelineRange } from './timelineIndex'
-import { automaticFollowWindow, defaultMaxFlightShare, playbackTiming, preparePlayback, retimePlayback, samplePlayback } from './journeyPlayback'
-import { buildRouteSegments } from './routes'
+import { automaticFollowWindow, defaultMaxFlightShare, playbackTiming, retimePlayback, samplePlayback } from './journeyPlayback'
+import { usePlaybackPreparation } from './usePlaybackPreparation'
+import { animationSettingsKey, storedAnimationSettings } from './animationSettings'
 import { locales, translations, type Language } from './i18n'
 import { formatDistance, formatPlaybackDate, type DistanceUnits } from './formatting'
 import { useSlidingIndicator } from './useSlidingIndicator'
@@ -46,31 +47,35 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
   const t = translations[language]
   const [from, setFrom] = useState(initialFrom)
   const [to, setTo] = useState(initialTo)
-  const [duration, setDuration] = useState('60')
-  const [format, setFormat] = useState('landscape')
-  const [mapView, setMapView] = useState<'map' | 'globe'>('map')
-  const [camera, setCamera] = useState('overview')
-  const [windowMode, setWindowMode] = useState('auto')
-  const [attachZoomMode, setAttachZoomMode] = useState('window')
-  const [fixedZoom, setFixedZoom] = useState(10)
+  const [saved] = useState(storedAnimationSettings)
+  const [duration, setDuration] = useState(saved.duration)
+  const [format, setFormat] = useState(saved.format)
+  const [mapView, setMapView] = useState<'map' | 'globe'>(saved.mapView)
+  const [camera, setCamera] = useState(saved.camera)
+  const [windowMode, setWindowMode] = useState(saved.windowMode)
+  const [attachZoomMode, setAttachZoomMode] = useState(saved.attachZoomMode)
+  const [fixedZoom, setFixedZoom] = useState(saved.fixedZoom)
   const activeFixedZoom = camera === 'attach' && attachZoomMode === 'fixed' ? fixedZoom : undefined
-  const [customBefore, setCustomBefore] = useState(6)
-  const [customAfter, setCustomAfter] = useState(2)
-  const [windowUnit, setWindowUnit] = useState('hours')
-  const [flightLeadHours, setFlightLeadHours] = useState(3)
-  const [maxFlightPercent, setMaxFlightPercent] = useState(defaultMaxFlightShare * 100)
+  const [customBefore, setCustomBefore] = useState(saved.customBefore)
+  const [customAfter, setCustomAfter] = useState(saved.customAfter)
+  const [windowUnit, setWindowUnit] = useState(saved.windowUnit)
+  const [flightLeadHours, setFlightLeadHours] = useState(saved.flightLeadHours)
+  const [maxFlightPercent, setMaxFlightPercent] = useState(saved.maxFlightPercent)
   const [playing, setPlaying] = useState(false)
   const [progress, setProgress] = useState(0)
   const progressRef = useRef(0)
-  const [showHeading, setShowHeading] = useState(true)
-  const [showDistance, setShowDistance] = useState(true)
-  const [showTransport, setShowTransport] = useState(false)
+  const [showHeading, setShowHeading] = useState(saved.showHeading)
+  const [showDistance, setShowDistance] = useState(saved.showDistance)
+  const [showTransport, setShowTransport] = useState(saved.showTransport)
   const [exportOpen, setExportOpen] = useState(false)
   const tripTitle = trip && from === trip.from && to === trip.to ? trip.name : undefined
   const points = useMemo(() => selectTimelineRange(dataset, from, to), [dataset, from, to])
-  const route = useMemo(() => buildRouteSegments(points), [points])
-  const baseJourney = useMemo(() => preparePlayback(route.segments, points), [route, points])
+  const { journey: baseJourney, loading, error, retry } = usePlaybackPreparation(points, dataset.points, `${from}:${to}`)
   const journey = useMemo(() => maxFlightPercent === defaultMaxFlightShare * 100 ? baseJourney : retimePlayback(baseJourney, maxFlightPercent / 100), [baseJourney, maxFlightPercent])
+  const actualFlightPercent = journey.weight ? journey.flights.reduce((sum, edge) => sum + edge.endWeight - edge.startWeight, 0) / journey.weight * 100 : 0
+  useEffect(() => {
+    try { localStorage.setItem(animationSettingsKey, JSON.stringify({ duration, format, mapView, camera, windowMode, attachZoomMode, fixedZoom, customBefore, customAfter, windowUnit, flightLeadHours, maxFlightPercent, showHeading, showDistance, showTransport })) } catch { /* Storage may be disabled. */ }
+  }, [duration, format, mapView, camera, windowMode, attachZoomMode, fixedZoom, customBefore, customAfter, windowUnit, flightLeadHours, maxFlightPercent, showHeading, showDistance, showTransport])
   const timing = playbackTiming(progress, Number(duration))
   const journeyProgress = timing.journeyProgress
   const frame = useMemo(() => samplePlayback(journey, journeyProgress, mapView === 'globe'), [journey, journeyProgress, mapView])
@@ -137,7 +142,7 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
         {baseJourney.flights.length > 0 && baseJourney.flights.length < baseJourney.edges.length && <label className="animate-zoom-slider animate-flight-share">
           <span>{c.flightShare}<output>{maxFlightPercent} %</output></span>
           <input type="range" min="1" max="95" step="1" value={maxFlightPercent} aria-label={c.flightShare} aria-valuetext={`${maxFlightPercent} %`} onChange={event => { resetPlayback(); setMaxFlightPercent(Number(event.target.value)) }} />
-          <small>{c.flightShareHint}</small>
+          <small>{c.flightShareHint} {language === 'nb' ? 'Faktisk flyandel' : 'Actual flight share'}: {actualFlightPercent.toFixed(1)} %</small>
         </label>}
         <Choice label={c.mapView} value={mapView} onChange={value => { setPlaying(false); setMapView(value as 'map' | 'globe') }} options={[{ value: 'map', label: c.map, icon: 'map' }, { value: 'globe', label: c.globe, icon: 'globe' }]} />
         <Choice label={c.camera} value={camera} onChange={setCamera} options={[{ value: 'overview', label: c.overview }, { value: 'follow', label: c.follow }, { value: 'attach', label: c.hardAttach }]} />
@@ -167,7 +172,7 @@ export default function Animate({ dataset, initialFrom, initialTo, language, isD
       <div className="animate-preview-panel">
         <div className="animate-preview-heading"><h2>{c.preview}</h2><span>{c[format as 'landscape' | 'portrait' | 'square']} · {duration} {c.seconds}</span></div>
         <div className="animate-stage"><div className="animate-video" data-format={format} data-map-view={mapView}>
-          {points.length > 0 ? <Suspense fallback={null}><AnimateMap journey={journey} points={points} options={videoOptions} seconds={progress * Number(duration)} dark={isDark} language={language} showTransport={showTransport} /></Suspense> : <div className="animate-empty"><Icon name="route" />{c.noPoints}</div>}
+          {loading || error ? <div className="animate-empty" role={error ? 'alert' : 'status'}>{loading ? (language === 'nb' ? 'Forbereder animasjonen…' : 'Preparing animation…') : <><span>{language === 'nb' ? 'Kunne ikke forberede animasjonen.' : 'Could not prepare animation.'}</span><button type="button" onClick={retry}>{language === 'nb' ? 'Prøv igjen' : 'Retry'}</button></>}</div> : points.length > 0 ? <Suspense fallback={null}><AnimateMap journey={journey} points={points} options={videoOptions} seconds={progress * Number(duration)} dark={isDark} language={language} showTransport={showTransport} /></Suspense> : <div className="animate-empty"><Icon name="route" />{c.noPoints}</div>}
           {showHeading && <div className="animate-video-title">{tripTitle && <strong>{tripTitle}</strong>}<small title={periodLabel}>{progress > 0 && frame ? currentDate : periodLabel}</small></div>}
           {showDistance && points.length > 0 && <div className="animate-video-distance"><Icon name="route" /><strong>{distance}</strong></div>}
         </div></div>

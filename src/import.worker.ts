@@ -7,7 +7,7 @@ self.onmessage = async (event: MessageEvent<{ file: File }>) => {
     const text = await event.data.file.text()
     self.postMessage({ type: 'stage', stage: 'parsing' })
     let input: unknown
-    try { input = JSON.parse(text) } catch {
+    try { input = JSON.parse(text.replace(/^\uFEFF/, '')) } catch {
       self.postMessage({ type: 'error', error: 'invalidJsonError' })
       return
     }

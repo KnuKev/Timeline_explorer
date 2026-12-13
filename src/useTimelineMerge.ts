@@ -1,9 +1,10 @@
+import type { TimelineReview } from './timelineReview'
 import { useEffect, useRef, useState } from 'react'
 import type { MergeSummary } from './timelineMerge'
 import type { MergeWorkerResult, MergeStage } from './merge.worker'
 import type { MergeErrorCode } from './mergeI18n'
 
-type MergeDownload = { url: string; filename: string; summary: MergeSummary }
+type MergeDownload = { url: string; filename: string; summary: MergeSummary; review: TimelineReview }
 type MergeError = { code: MergeErrorCode; fileIndex?: number }
 
 export function useTimelineMerge() {
@@ -55,7 +56,7 @@ export function useTimelineMerge() {
             const url = URL.createObjectURL(message.blob)
             downloadRef.current = url
             const stamp = new Date().toISOString().replace(/[:.]/g, '-')
-            setResult({ url, filename: `Timeline-merged-${stamp}.json`, summary: message.summary })
+            setResult({ url, filename: `Timeline-merged-${stamp}.json`, summary: message.summary, review: message.review })
           }
         } catch {
           setError({ code: 'mergeFailed' })
