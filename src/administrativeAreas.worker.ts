@@ -4,7 +4,12 @@ import type { TimelinePoint } from './timeline'
 
 type AreaGroup = { country: AreaCountry; points: TimelinePoint[] }
 export type AreaRequest = { groups: AreaGroup[] }
-export type AreaResult = { entries: PlaceEntry[]; failedCountries: string[] } | { error: true }
+export type AreaMessage =
+  | { type: 'country'; entries: PlaceEntry[] }
+  | { type: 'complete'; failedCountries: string[] }
+  | { type: 'error' }
+
+const MAX_CONCURRENT_COUNTRIES = 3
 
 async function loadAreas({ country, points }: AreaGroup) {
   const response = await fetch(`${import.meta.env.BASE_URL}areas/${country}.json.gz`)
@@ -20,20 +25,24 @@ async function loadAreas({ country, points }: AreaGroup) {
 
 self.onmessage = async ({ data }: MessageEvent<AreaRequest>) => {
   try {
-    const entries: PlaceEntry[] = []
     const failedCountries: string[] = []
-    for (const group of data.groups) {
-      try {
-        entries.push(...await loadAreas(group))
-      } catch (error) {
-        console.warn('Could not load boundaries for', group.country, error)
-        failedCountries.push(group.country)
+    let nextGroup = 0
+    async function loadNextCountries() {
+      let group: AreaGroup | undefined
+      while ((group = data.groups[nextGroup++])) {
+        try {
+          const entries = await loadAreas(group)
+          self.postMessage({ type: 'country', entries } satisfies AreaMessage)
+        } catch (error) {
+          console.warn('Could not load boundaries for', group.country, error)
+          failedCountries.push(group.country)
+        }
       }
     }
-    entries.sort((a, b) => b.days - a.days || b.pointCount - a.pointCount || a.name.localeCompare(b.name))
-    self.postMessage({ entries, failedCountries } satisfies AreaResult)
+    await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT_COUNTRIES, data.groups.length) }, loadNextCountries))
+    self.postMessage({ type: 'complete', failedCountries } satisfies AreaMessage)
   } catch (error) {
     console.warn('Could not load administrative boundaries:', error)
-    self.postMessage({ error: true } satisfies AreaResult)
+    self.postMessage({ type: 'error' } satisfies AreaMessage)
   }
 }

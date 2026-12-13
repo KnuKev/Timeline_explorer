@@ -105,6 +105,7 @@ function App() {
   const placeTabs = useSlidingIndicator<HTMLDivElement>(activeTab === 'places' ? placeMode : activeTab)
   const [placeYear, setPlaceYear] = useState('all')
   const [placesRequested, setPlacesRequested] = useState(false)
+  const [areasRequested, setAreasRequested] = useState(false)
   const [statisticsRequested, setStatisticsRequested] = useState(false)
   const [tripsRequested, setTripsRequested] = useState(false)
   const [tripScope, setTripScope] = useState<TimelineTrip | null>(null)
@@ -158,13 +159,15 @@ function App() {
   const areaCountry = areaCountries.includes(areaCountryChoice) ? areaCountryChoice : ''
   const areaDataset = hasAreaDataset(areaCountry) ? areaCountry : undefined
   const coveredCountries = useMemo(() => placeAnalysis?.countries.filter(entry => entry.countryCode && hasAreaDataset(entry.countryCode)), [placeAnalysis])
-  const areaAnalysis = useAdministrativeAreas(placeMode === 'areas' || placeScope?.kind === 'area' ? coveredCountries : undefined, pointsById)
-  const selectedAreas = useMemo(() => {
+  const areaAnalysis = useAdministrativeAreas(areasRequested ? coveredCountries : undefined, pointsById)
+  const periodAreas = useMemo(() => {
     const entries = areaAnalysis.entries
     if (!entries) return undefined
-    const filtered = areaCountry ? entries.filter(entry => entry.countryCode === areaCountry) : entries
-    return placeYearPointIds ? selectPlaceEntriesYear(filtered, placeYear, placeYearPointIds) : filtered
-  }, [areaAnalysis.entries, areaCountry, placeYear, placeYearPointIds])
+    return placeYearPointIds ? selectPlaceEntriesYear(entries, placeYear, placeYearPointIds) : entries
+  }, [areaAnalysis.entries, placeYear, placeYearPointIds])
+  const selectedAreas = useMemo(() => areaCountry ? periodAreas?.filter(entry => entry.countryCode === areaCountry) : periodAreas,
+    [areaCountry, periodAreas])
+  const areaCount = coveredCountries?.length === 0 ? 0 : areaAnalysis.loading || areaAnalysis.error ? undefined : periodAreas?.length
   const areaSources = (areaCountry ? [areaCountry] : areaCountries).filter(hasAreaDataset)
 
   const scopedPlace = useMemo(() => {
@@ -372,7 +375,7 @@ function App() {
           }}><Icon name="map" /><span className="map-tab-label">{t.map}</span>
             <span className="map-tab-action">{sheetExpanded ? t.showMap : t.showMapDetails}</span></button>
           <button className={'nav-item' + (activeTab === 'trips' ? ' is-current' : '')} aria-current={activeTab === 'trips' ? 'page' : undefined} type="button" onClick={() => { setPlacesRequested(true); setTripsRequested(true); setActiveTab('trips') }}><Icon name="route" /><span>{t.trips}</span></button>
-          <button className={'nav-item' + (activeTab === 'places' ? ' is-current' : '')} aria-current={activeTab === 'places' ? 'page' : undefined} type="button" onClick={() => { setPlacesRequested(true); setActiveTab('places') }}><Icon name="globe" /><span>{t.places}</span></button>
+          <button className={'nav-item' + (activeTab === 'places' ? ' is-current' : '')} aria-current={activeTab === 'places' ? 'page' : undefined} type="button" onClick={() => { setPlacesRequested(true); setAreasRequested(true); setActiveTab('places') }}><Icon name="globe" /><span>{t.places}</span></button>
           <button className={'nav-item' + (activeTab === 'statistics' ? ' is-current' : '')} aria-current={activeTab === 'statistics' ? 'page' : undefined} type="button" onClick={() => { setPlacesRequested(true); setStatisticsRequested(true); setActiveTab('statistics') }}><Icon name="chart" /><span>{t.statistics}</span></button>
           <button className={'nav-item' + (activeTab === 'animate' ? ' is-current' : '')} aria-current={activeTab === 'animate' ? 'page' : undefined} type="button" onClick={() => setActiveTab('animate')}><Icon name="play" /><span>{language === 'nb' ? 'Animer' : 'Animate'}</span></button>
         </nav>
@@ -425,7 +428,7 @@ function App() {
           <div className="places-controls">
             <div ref={placeTabs} className="places-tabs report-switch sliding-indicator" role="group" aria-label={t.placeType}>
               <button type="button" aria-pressed={placeMode === 'countries'} onClick={() => changePlaceMode('countries')}>{t.countries} <span>{selectedPlaces?.countries.length.toLocaleString(locale) ?? '–'}</span></button>
-              <button type="button" aria-pressed={placeMode === 'areas'} onClick={() => changePlaceMode('areas')}>{t.administrativeAreas}</button>
+              <button type="button" aria-pressed={placeMode === 'areas'} onClick={() => changePlaceMode('areas')}>{t.administrativeAreas} <span>{areaCount?.toLocaleString(locale) ?? '–'}</span></button>
               <button type="button" aria-pressed={placeMode === 'cities'} onClick={() => changePlaceMode('cities')}>{t.namedPlaces} <span>{selectedPlaces?.cities.length.toLocaleString(locale) ?? '–'}</span></button>
             </div>
             {selectedPlaces && <div className="places-filters">
