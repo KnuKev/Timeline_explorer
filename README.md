@@ -77,8 +77,8 @@ Find domestic and international trips, grouped by country. On desktop, choose a 
 
 Rank countries, areas and places by recorded days. Select a place to see its points or heatmap.
 
-![Places view showing country and city rankings by day](docs/images/places.png)
-![Recorded location points in Oslo](docs/images/place-points.png)
+![Places view showing country rankings and counts for countries, areas and places](docs/images/places.png)
+![Recorded location points within the Oslo municipality boundary](docs/images/place-points.png)
 
 ### Travel Statistics
 
