@@ -1,4 +1,3 @@
-import FlightOverview from './FlightOverview'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { parseTimeline, type TimelinePoint } from './timeline'
 import { demoTimeline, demoStartDate, demoEndDate } from './demoTimeline'
@@ -180,13 +179,12 @@ function App() {
   const showingGlobe = !globeUnavailableForPlace && mapView === 'globe'
   const [cityLayer, setCityLayer] = useState<'points' | 'heatmap'>('points')
   const cityLayerSwitch = useSlidingIndicator<HTMLDivElement>(activeTab === 'map' && isCityView && !showingGlobe ? cityLayer : 'hidden')
-  const [showReconstructed, setShowReconstructed] = useState(true)
   const mapPoints = useMemo(() => {
     const ids = tripScope ? tripScope.mapPointIds ?? tripScope.pointIds : scopedPlace?.pointIds
     const selection = !ids ? placeViewEnabled && placeScope ? [] : visiblePoints
       : ids.map(id => pointsById.get(id)).filter((point): point is TimelinePoint => Boolean(point))
-    return selection.filter(point => (!pendingPointIds.size || !pendingPointIds.has(point.id)) && (showReconstructed || !point.reconstruction))
-  }, [tripScope, scopedPlace, placeScope, placeViewEnabled, pointsById, visiblePoints, pendingPointIds, showReconstructed])
+    return pendingPointIds.size ? selection.filter(point => !pendingPointIds.has(point.id)) : selection
+  }, [tripScope, scopedPlace, placeScope, placeViewEnabled, pointsById, visiblePoints, pendingPointIds])
   // Refitting follows changes of selection, not edits to the points inside it.
   const mapSelectionKey = JSON.stringify([mapFileRevision, dateMode, selectedDate, fromDate, toDate, tripScope?.id, placeViewEnabled, placeScope?.kind, placeScope?.key, placeYear, showSuspectPoints])
   const showingCityHeat = isCityView && !showingGlobe && cityLayer === 'heatmap'
@@ -487,7 +485,7 @@ function App() {
       </div>}
       {statisticsRequested && <div className="statistics-workspace" hidden={activeTab !== 'statistics'}>
         <Suspense fallback={<div className="places-message" role="status"><span className="places-spinner" />{t.analysing}</div>}>
-          <Statistics settings={reportSettings} distanceUnits={distanceUnits} data={statistics} loading={statisticsLoading} error={placesError ? t[placesError] : undefined} language={language} isDemo={isDemo} onRetry={retryPlaces} onOpenRange={openStatisticsRange} />
+          <Statistics settings={reportSettings} distanceUnits={distanceUnits} data={statistics} timeline={dataset} includeSuspect={showSuspectPoints} loading={statisticsLoading} error={placesError ? t[placesError] : undefined} language={language} isDemo={isDemo} onRetry={retryPlaces} onOpenRange={openStatisticsRange} />
         </Suspense>
       </div>}
       {activeTab === 'animate' && <AnimationErrorBoundary language={language} onBack={() => setActiveTab('map')}><Suspense fallback={<div className="places-message" role="status">{t.analysing}</div>}>
@@ -581,8 +579,6 @@ function App() {
               {placeScope && <button className={'scope-toggle' + (placeViewEnabled ? ' active' : '')} type="button" onClick={() => setPlaceViewEnabled(enabled => !enabled)}>{placeViewEnabled ? t.showCalendar + ' · ' + scopeName : t.showAgain + ' · ' + scopeName}{placeViewEnabled && <Icon name="close" />}</button>}
             </div>}
 
-            <label className="reconstruction-toggle"><input type="checkbox" checked={showReconstructed} onChange={event => setShowReconstructed(event.target.checked)} />{language === 'nb' ? 'Vis rekonstruerte og estimerte ruter' : 'Show reconstructed and estimated routes'}</label>
-            <FlightOverview points={visiblePoints} language={language} />
             <section className="summary-section">
               <div className="section-title-row">
                 <h2>{t.summary}</h2>

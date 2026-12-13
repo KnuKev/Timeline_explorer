@@ -6,6 +6,8 @@ import { statisticsTranslations } from './statisticsI18n'
 import Icon from './Icon'
 import { useMobileLayout } from './useMobileLayout'
 import MoonIllustration from './MoonIllustration'
+import FlightOverview from './FlightOverview'
+import { selectTimelineRange, type TimelineDataset } from './timelineIndex'
 import './Statistics.css'
 
 type Props = {
@@ -15,6 +17,8 @@ type Props = {
   error?: string
   language: Language
   isDemo?: boolean
+  timeline?: TimelineDataset
+  includeSuspect?: boolean
   distanceUnits?: DistanceUnits
   onRetry: () => void
   onOpenRange: (from: string, to: string) => void
@@ -301,12 +305,18 @@ function NewPlaces({ period, language, t, onOpenRange }: PeriodProps & { onOpenR
   </article>
 }
 
-function StatisticsContent({ settings, data, language, isDemo, distanceUnits = 'metric', onOpenRange }: Omit<Props, 'data' | 'loading' | 'error' | 'onRetry'> & { data: StatisticsAnalysis }) {
+function StatisticsContent({ settings, data, language, isDemo, timeline, includeSuspect, distanceUnits = 'metric', onOpenRange }: Omit<Props, 'data' | 'loading' | 'error' | 'onRetry'> & { data: StatisticsAnalysis }) {
   const t = statisticsTranslations[language]
   const [selectedYear, setSelectedYear] = useState<number | null>(null)
   const year = selectedYear !== null && data.years.includes(selectedYear) ? selectedYear : null
   const period = year === null ? data.all : data.byYear[String(year)] ?? data.all
   const years = useMemo(() => [...data.years].sort((a, b) => b - a), [data.years])
+  const flightPoints = useMemo(() => {
+    if (isDemo || !timeline) return undefined
+    const points = includeSuspect ? timeline.points : timeline.cleanPoints
+    if (!points.some(point => point.reconstruction)) return undefined
+    return year === null ? points : selectTimelineRange(timeline, `${year}-01-01`, `${year}-12-31`, includeSuspect)
+  }, [isDemo, timeline, includeSuspect, year])
   return <>
     <header className="report-heading statistics-heading">
       <h1>{t.title}{isDemo && <span className="statistics-sample">{t.sample}</span>}</h1>
@@ -330,6 +340,7 @@ function StatisticsContent({ settings, data, language, isDemo, distanceUnits = '
       <NewPlaces period={period} language={language} t={t} onOpenRange={onOpenRange} />
     </div>
     <footer className="statistics-footnote"><Icon name="shield" /><span>{t.note}</span></footer>
+    {flightPoints && <FlightOverview points={flightPoints} language={language} />}
   </>
 }
 
